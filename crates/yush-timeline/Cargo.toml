@@ -10,3 +10,8 @@ description = "Compiles a Yush script AST into timed events, text blocks and aud
 workspace = true
 
 [dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+yush-script = { version = "0.0.1", path = "../yush-script" }
+
+[dev-dependencies]
+serde_json = "1.0.157"

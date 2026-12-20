@@ -21,7 +21,7 @@ Plain text, one command per line. File extension `.yush`. UTF-8.
 | `camera` | `push` \| `pull` | Slow push in (scale +8%) or ease back out |
 | `wait` | `SECONDS` (0–8) | Hold |
 
-Unknown commands and bad arguments are errors (not warnings) in the CLI. The browser editor may render what's valid and list errors.
+Unknown commands and bad arguments are errors (not warnings) in the CLI. Keyword arguments take exactly one word; `say` text and `count` labels must be in double quotes; an unclosed quote is an error; a script with no commands is an error. The browser editor may render what's valid and list errors.
 
 ### Error message format
 `line N: <what's wrong>. <what's allowed>.` Examples:
@@ -38,7 +38,7 @@ A cursor `t` starts at **0.5 s**. Each command creates events at the cursor and 
 |---|---|---|
 | `world` | — (fixed for the whole video) | +0 |
 | `mood` | blend over 1.8 s | +0.25 |
-| `say` (n words, c chars) | words start every 0.13 s; each word animates 0.45 s | 0.55 + 0.13·n + 1.05 + 0.012·c |
+| `say` (n words, c characters, counted as Unicode scalar values) | words start every 0.13 s; each word animates 0.45 s | 0.55 + 0.13·n + 1.05 + 0.012·c |
 | `count a b` | len = clamp(1.3 + 0.03·\|b−a\|, 1.6, 3.2) | len + 1.2 |
 | `lights on` | each window switches at t0 + r·1.6 (r = seeded 0–1) | +0.6 |
 | `lights off` | each window off at t0 + r·0.4 | +0.4 |
@@ -49,7 +49,7 @@ A cursor `t` starts at **0.5 s**. Each command creates events at the cursor and 
 
 Total duration = final cursor + 1.4 s.
 
-**Text blocks** (`say`, `count`) are visible from their start until the next text block starts; they exit during the last 0.38 s (say) / 0.4 s (count). The last block stays to the end.
+**Text blocks** (`say`, `count`) are visible from their start until the next text block starts; they exit during the last 0.38 s (say) / 0.4 s (count). The last block stays to the end (its `t_end` is `null` in timeline JSON).
 
 **Count curve:** value v = lerp(a, b, 1 − (1 − p)^2.2), p = elapsed / len; exactly b once landed. Odometer columns: the units column sits at position v; column k (place 10^k) sits at floor(v/10^k) + clamp((v mod 10^k) − (10^k − 1)), so it rolls only while the column below carries. Fast columns show a smear. At landing, scale bump 1 + 0.07·e^(−7·Δt).
 
@@ -63,7 +63,7 @@ Total duration = final cursor + 1.4 s.
 | `mood` | `swell` (filtered noise rise) + drone chord change |
 | `say` | `whoosh` at start; `pop` per word, pitch rising 7% per word |
 | `count` | `tick` on each integer change (max 60, thinned evenly), pitch rising; `thump` on landing; `pop` for label |
-| `lights on/off` | up to 16 `click`s spread over the switch times; `thunk` for off |
+| `lights on/off` | up to 16 `click`s spread over the windows' switch times; `thunk` for off. The clicks depend on the world's windows, so they are added after scene layout, not by the timeline |
 | `lights flicker` | `buzz` for the duration + 6 `click`s |
 | `sun` | `chime` 0.5 s in (lower pitch for set) |
 | `camera` | soft `swell` |

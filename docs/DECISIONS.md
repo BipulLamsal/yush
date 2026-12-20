@@ -13,6 +13,17 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-20 — Rust parser, timeline and CLI (`check`, `timeline`)
+Decision:
+- `yush-script` parses strictly, as the spec says, where the prototype was lenient: unquoted `say` text, extra words after a keyword, unclosed quotes, `world` off the first line and empty scripts are errors. Every error lists what's allowed. All errors in a file are reported together.
+- `yush-timeline` repeats the prototype's arithmetic in the same order. All five test stories match the prototype within 1 ms (in practice to the last float bit), tested in `crates/yush-timeline/tests/golden.rs`. Rust's own output is snapshotted in `tests/golden/timeline/` (`UPDATE_GOLDEN=1` to regenerate on purpose).
+- Clicks for `lights on/off` are not timeline cues. They follow each window's switch time, which comes from world geometry, and the timeline must not depend on the scene. The scene/audio stage adds them, which also keeps a click in sync with its window. Flicker clicks and the off `thunk` don't depend on windows, so they stay in the timeline.
+- The say character count uses Unicode scalar values (the prototype counts UTF-16 units; they agree for Latin text and differ for some emoji and rare scripts).
+- Timeline JSON uses snake_case fields; the last text block's `t_end` is `null`.
+- New dependency: `serde` (derive) in `yush-timeline`. The CLI parses arguments by hand (two commands don't justify an argument-parser dependency yet).
+Why: exact, loud errors are what lets agents fix scripts in one pass; parity with the prototype keeps the look we approved.
+Consequences / follow-ups: the scene crate must expose window switch times so audio can make the clicks.
+
 ## 2026-12-20 — Cut-paper redesign of the prototype; `world` command
 Decision:
 - The reference look is now cut paper: paper-band skies, wobbly cut edges (seeded noise), soft layer shadows, fibre grain, spot-ink palettes per mood. Replaces the flat-vector valley.
