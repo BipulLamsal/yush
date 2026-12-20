@@ -2,3 +2,5 @@
 node_modules/
 *.mp4
 !tests/golden/**
+spikes/**/target
+spikes/**/out-*.png

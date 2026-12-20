@@ -13,6 +13,19 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-20 — Vector renderer: lyon + our own wgpu pipeline (not vello)
+Decision: tessellate paths with `lyon` and draw them with a small wgpu pipeline (MSAA 4× by default), plus our own passes for paper shadows (Gaussian blur), clipping (stencil) and the grain blend.
+Spike (`spikes/renderer/`, same scene of sky gradient, radial glow and 10 paths, 1080×1920, Intel Iris Xe on the wgpu GL backend because no Vulkan driver is installed):
+| | median frame | setup | notes |
+|---|---|---|---|
+| lyon, MSAA 4× | 5.0 ms | 6 ms | |
+| lyon, MSAA 8× | 4.3 ms | <1 ms | |
+| vello 0.12 (area AA) | 2.0–5.2 ms | 185 ms (8.2 s on first run) | crashed once on first launch ("a scoped thread panicked") |
+Anti-aliasing quality was indistinguishable at 2× zoom on our large flat shapes.
+Why: both are far inside the 50 ms budget. lyon output is plain triangles, so it runs on every backend, including WebGL2, which the browser editor needs as a fallback; vello needs compute shaders (WebGPU only). The effects this look depends on (blurred layer shadows, soft-light grain, clips) are custom passes either way, and they're simpler in a pipeline we own. Fewer moving parts, no first-launch crash.
+Alternatives considered: vello (analytic AA, built-in blend modes and clip layers; no general blur; no WebGL2); vello_cpu/tiny-skia (CPU only, contradicts the wgpu decision).
+Consequences / follow-ups: MSAA anti-aliasing differs slightly between GPU vendors, so render goldens compare with SSIM, not bytes. CI renders on lavapipe (Mesa's software Vulkan).
+
 ## 2026-12-20 — Rust parser, timeline and CLI (`check`, `timeline`)
 Decision:
 - `yush-script` parses strictly, as the spec says, where the prototype was lenient: unquoted `say` text, extra words after a keyword, unclosed quotes, `world` off the first line and empty scripts are errors. Every error lists what's allowed. All errors in a file are reported together.
@@ -41,7 +54,7 @@ Consequences / follow-ups: the renderer needs layer drop shadows (blur) and a gr
 Decision:
 - Cargo workspace on stable Rust (pinned by `rust-toolchain.toml`), edition 2024. Crates are empty stubs with no inter-crate links yet; each phase adds the dependencies it uses (cargo warns on unused ones). The intended graph stays in `ARCHITECTURE.md`.
 - Golden capture: `tools/golden/capture.mjs` (playwright-core + system Chromium, no browser download). It forces the prototype canvas to 1080×1920 at scale 1 with injected CSS. It runs offline with the fonts bundled in the repo, and every network request is blocked. Two runs give byte-identical PNGs (`node capture.mjs --verify`).
-- Frames are taken at t = 0 and 8 evenly spaced times up to the script's duration (9 per script). Times and durations are listed in `tests/golden/prototype/manifest.json`.
+- Frames are taken at t = 0 and 8 evenly spaced times up to the script's duration (9 per script). Times and durations are listed in `tests/golden/prototype/manifest.json`. Each time is stored twice, `full` (with text) and `scene` (without text, for renderer work before text lands), at half size (540×960) with the paper grain off. One extra frame (`hackathon/grain/`) has the grain on. Full-size frames with grain were 2.3 MB each, 109 MB in total; now 17 MB.
 - The capture also saves `window.__yush.TL` per script as `timeline.json`, the reference for the Rust timeline ±1 ms check.
 - `serde_json` is a dev-dependency of `yush-cli` (fixture test). `yush timeline` will need it anyway.
 Why: goldens must depend only on files in the repo, not the network or the machine's fonts.
@@ -59,5 +72,4 @@ Why: editability, tiny AI output, and research showing unfamiliar programming-li
 
 ## Open questions
 - Spec vs prototype: the prototype accepts `wait` with no number (defaults to 1) and reports problems as warnings. The spec says these are errors. The Rust parser follows the spec. Timeline goldens are only generated from valid scripts, so they are unaffected.
-- vello vs lyon (Phase 2 spike)
 - Aspect ratios beyond 9:16: layout rules per pack?

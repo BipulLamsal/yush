@@ -1,5 +1,6 @@
 //! Fixture checks: the test scripts cover the whole v0 language, and every
-//! script has prototype golden frames (1080x1920 PNG, at least 6 times) and a
+//! script has prototype golden frames (PNG at half size, 540x960, with and without text,
+//! at least 6 times) and a
 //! golden timeline. Regenerate goldens with `node tools/golden/capture.mjs`.
 
 use std::collections::BTreeSet;
@@ -115,8 +116,10 @@ fn every_script_has_prototype_goldens() {
             frames.len()
         );
         for f in frames {
-            let png = dir.join(f["file"].as_str().unwrap());
-            assert_eq!(png_size(&png), (1080, 1920), "{}", png.display());
+            for variant in ["full", "scene"] {
+                let png = dir.join(f[variant].as_str().unwrap());
+                assert_eq!(png_size(&png), (540, 960), "{}", png.display());
+            }
         }
         let tl = dir.join(entry["timeline"].as_str().unwrap());
         let tl: serde_json::Value = serde_json::from_str(&fs::read_to_string(tl).unwrap()).unwrap();

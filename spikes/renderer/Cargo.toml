@@ -1,0 +1,15 @@
+[package]
+name = "renderer-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+lyon = "1.0.19"
+png = "0.18.1"
+pollster = "1.0.3"
+vello = "0.12.1"
+wgpu = "30"

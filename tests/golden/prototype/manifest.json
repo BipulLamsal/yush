@@ -4,6 +4,10 @@
     1080,
     1920
   ],
+  "stored": [
+    540,
+    960
+  ],
   "chromium": "147.0.7727.137",
   "scripts": [
     {
@@ -14,39 +18,48 @@
       "frames": [
         {
           "t": 0,
-          "file": "app-launch/t00.000.png"
+          "full": "app-launch/full/t00.000.png",
+          "scene": "app-launch/scene/t00.000.png"
         },
         {
           "t": 1.913,
-          "file": "app-launch/t01.913.png"
+          "full": "app-launch/full/t01.913.png",
+          "scene": "app-launch/scene/t01.913.png"
         },
         {
           "t": 3.826,
-          "file": "app-launch/t03.826.png"
+          "full": "app-launch/full/t03.826.png",
+          "scene": "app-launch/scene/t03.826.png"
         },
         {
           "t": 5.739,
-          "file": "app-launch/t05.739.png"
+          "full": "app-launch/full/t05.739.png",
+          "scene": "app-launch/scene/t05.739.png"
         },
         {
           "t": 7.652,
-          "file": "app-launch/t07.652.png"
+          "full": "app-launch/full/t07.652.png",
+          "scene": "app-launch/scene/t07.652.png"
         },
         {
           "t": 9.565,
-          "file": "app-launch/t09.565.png"
+          "full": "app-launch/full/t09.565.png",
+          "scene": "app-launch/scene/t09.565.png"
         },
         {
           "t": 11.478,
-          "file": "app-launch/t11.478.png"
+          "full": "app-launch/full/t11.478.png",
+          "scene": "app-launch/scene/t11.478.png"
         },
         {
           "t": 13.391,
-          "file": "app-launch/t13.391.png"
+          "full": "app-launch/full/t13.391.png",
+          "scene": "app-launch/scene/t13.391.png"
         },
         {
           "t": 15.304,
-          "file": "app-launch/t15.304.png"
+          "full": "app-launch/full/t15.304.png",
+          "scene": "app-launch/scene/t15.304.png"
         }
       ]
     },
@@ -58,39 +71,48 @@
       "frames": [
         {
           "t": 0,
-          "file": "base-camp-trek/t00.000.png"
+          "full": "base-camp-trek/full/t00.000.png",
+          "scene": "base-camp-trek/scene/t00.000.png"
         },
         {
           "t": 2.178,
-          "file": "base-camp-trek/t02.178.png"
+          "full": "base-camp-trek/full/t02.178.png",
+          "scene": "base-camp-trek/scene/t02.178.png"
         },
         {
           "t": 4.357,
-          "file": "base-camp-trek/t04.357.png"
+          "full": "base-camp-trek/full/t04.357.png",
+          "scene": "base-camp-trek/scene/t04.357.png"
         },
         {
           "t": 6.535,
-          "file": "base-camp-trek/t06.535.png"
+          "full": "base-camp-trek/full/t06.535.png",
+          "scene": "base-camp-trek/scene/t06.535.png"
         },
         {
           "t": 8.713,
-          "file": "base-camp-trek/t08.713.png"
+          "full": "base-camp-trek/full/t08.713.png",
+          "scene": "base-camp-trek/scene/t08.713.png"
         },
         {
           "t": 10.891,
-          "file": "base-camp-trek/t10.891.png"
+          "full": "base-camp-trek/full/t10.891.png",
+          "scene": "base-camp-trek/scene/t10.891.png"
         },
         {
           "t": 13.07,
-          "file": "base-camp-trek/t13.070.png"
+          "full": "base-camp-trek/full/t13.070.png",
+          "scene": "base-camp-trek/scene/t13.070.png"
         },
         {
           "t": 15.248,
-          "file": "base-camp-trek/t15.248.png"
+          "full": "base-camp-trek/full/t15.248.png",
+          "scene": "base-camp-trek/scene/t15.248.png"
         },
         {
           "t": 17.426,
-          "file": "base-camp-trek/t17.426.png"
+          "full": "base-camp-trek/full/t17.426.png",
+          "scene": "base-camp-trek/scene/t17.426.png"
         }
       ]
     },
@@ -102,41 +124,54 @@
       "frames": [
         {
           "t": 0,
-          "file": "hackathon/t00.000.png"
+          "full": "hackathon/full/t00.000.png",
+          "scene": "hackathon/scene/t00.000.png"
         },
         {
           "t": 2.327,
-          "file": "hackathon/t02.327.png"
+          "full": "hackathon/full/t02.327.png",
+          "scene": "hackathon/scene/t02.327.png"
         },
         {
           "t": 4.654,
-          "file": "hackathon/t04.654.png"
+          "full": "hackathon/full/t04.654.png",
+          "scene": "hackathon/scene/t04.654.png"
         },
         {
           "t": 6.981,
-          "file": "hackathon/t06.981.png"
+          "full": "hackathon/full/t06.981.png",
+          "scene": "hackathon/scene/t06.981.png"
         },
         {
           "t": 9.308,
-          "file": "hackathon/t09.308.png"
+          "full": "hackathon/full/t09.308.png",
+          "scene": "hackathon/scene/t09.308.png"
         },
         {
           "t": 11.635,
-          "file": "hackathon/t11.635.png"
+          "full": "hackathon/full/t11.635.png",
+          "scene": "hackathon/scene/t11.635.png"
         },
         {
           "t": 13.962,
-          "file": "hackathon/t13.962.png"
+          "full": "hackathon/full/t13.962.png",
+          "scene": "hackathon/scene/t13.962.png"
         },
         {
           "t": 16.289,
-          "file": "hackathon/t16.289.png"
+          "full": "hackathon/full/t16.289.png",
+          "scene": "hackathon/scene/t16.289.png"
         },
         {
           "t": 18.616,
-          "file": "hackathon/t18.616.png"
+          "full": "hackathon/full/t18.616.png",
+          "scene": "hackathon/scene/t18.616.png"
         }
-      ]
+      ],
+      "grain": {
+        "t": 9,
+        "file": "hackathon/grain/t09.000.png"
+      }
     },
     {
       "name": "lake-festival",
@@ -146,39 +181,48 @@
       "frames": [
         {
           "t": 0,
-          "file": "lake-festival/t00.000.png"
+          "full": "lake-festival/full/t00.000.png",
+          "scene": "lake-festival/scene/t00.000.png"
         },
         {
           "t": 1.941,
-          "file": "lake-festival/t01.941.png"
+          "full": "lake-festival/full/t01.941.png",
+          "scene": "lake-festival/scene/t01.941.png"
         },
         {
           "t": 3.881,
-          "file": "lake-festival/t03.881.png"
+          "full": "lake-festival/full/t03.881.png",
+          "scene": "lake-festival/scene/t03.881.png"
         },
         {
           "t": 5.821,
-          "file": "lake-festival/t05.821.png"
+          "full": "lake-festival/full/t05.821.png",
+          "scene": "lake-festival/scene/t05.821.png"
         },
         {
           "t": 7.762,
-          "file": "lake-festival/t07.762.png"
+          "full": "lake-festival/full/t07.762.png",
+          "scene": "lake-festival/scene/t07.762.png"
         },
         {
           "t": 9.702,
-          "file": "lake-festival/t09.702.png"
+          "full": "lake-festival/full/t09.702.png",
+          "scene": "lake-festival/scene/t09.702.png"
         },
         {
           "t": 11.643,
-          "file": "lake-festival/t11.643.png"
+          "full": "lake-festival/full/t11.643.png",
+          "scene": "lake-festival/scene/t11.643.png"
         },
         {
           "t": 13.583,
-          "file": "lake-festival/t13.583.png"
+          "full": "lake-festival/full/t13.583.png",
+          "scene": "lake-festival/scene/t13.583.png"
         },
         {
           "t": 15.524,
-          "file": "lake-festival/t15.524.png"
+          "full": "lake-festival/full/t15.524.png",
+          "scene": "lake-festival/scene/t15.524.png"
         }
       ]
     },
@@ -190,39 +234,48 @@
       "frames": [
         {
           "t": 0,
-          "file": "tea-shop/t00.000.png"
+          "full": "tea-shop/full/t00.000.png",
+          "scene": "tea-shop/scene/t00.000.png"
         },
         {
           "t": 2.234,
-          "file": "tea-shop/t02.234.png"
+          "full": "tea-shop/full/t02.234.png",
+          "scene": "tea-shop/scene/t02.234.png"
         },
         {
           "t": 4.467,
-          "file": "tea-shop/t04.467.png"
+          "full": "tea-shop/full/t04.467.png",
+          "scene": "tea-shop/scene/t04.467.png"
         },
         {
           "t": 6.701,
-          "file": "tea-shop/t06.701.png"
+          "full": "tea-shop/full/t06.701.png",
+          "scene": "tea-shop/scene/t06.701.png"
         },
         {
           "t": 8.934,
-          "file": "tea-shop/t08.934.png"
+          "full": "tea-shop/full/t08.934.png",
+          "scene": "tea-shop/scene/t08.934.png"
         },
         {
           "t": 11.167,
-          "file": "tea-shop/t11.167.png"
+          "full": "tea-shop/full/t11.167.png",
+          "scene": "tea-shop/scene/t11.167.png"
         },
         {
           "t": 13.401,
-          "file": "tea-shop/t13.401.png"
+          "full": "tea-shop/full/t13.401.png",
+          "scene": "tea-shop/scene/t13.401.png"
         },
         {
           "t": 15.635,
-          "file": "tea-shop/t15.635.png"
+          "full": "tea-shop/full/t15.635.png",
+          "scene": "tea-shop/scene/t15.635.png"
         },
         {
           "t": 17.868,
-          "file": "tea-shop/t17.868.png"
+          "full": "tea-shop/full/t17.868.png",
+          "scene": "tea-shop/scene/t17.868.png"
         }
       ]
     }

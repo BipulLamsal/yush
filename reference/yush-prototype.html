@@ -480,6 +480,8 @@ function winAt(w,t){let on=0;for(const e of TL.lights){if(t<e.t0)break;
 
 // ---------- drawing ----------
 let dpr=1,KS=1,T=0,playing=false,camX=0;
+// Test switches (window.__yush.set): golden capture turns off text and grain to compare layers separately.
+const OPT={text:true,grain:true};
 function layer(f,fn,Z){ctx.save();const sc=1+Z*f;ctx.translate(540,1350);ctx.scale(sc,sc);ctx.translate(-540-camX*f,-1350);fn();ctx.restore()}
 const lum=c=>(.2126*c[0]+.7152*c[1]+.0722*c[2])/255;
 // The layer of paper behind the letters: dark under light ink, light under dark ink.
@@ -516,9 +518,9 @@ function draw(){
   if(!TL)return;const t=T,P=palAt(t),Z=camAt(t)*.08+.012*Math.sin(t*.35),Wd=world(TL.world);camX=26*Math.sin(t*.22);
   PX=KS*dpr;SH=mixC(P.front,BLACK,.55);
   ctx.setTransform(PX,0,0,PX,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-  for(const L of Wd.layers){if(L.sky){L.draw(P,t,Z);continue}if(L.count){layer(L.f,()=>{for(const e of TL.texts)if(e.k==='count')drawCount(e,t,P)},Z);continue}layer(L.f,()=>L.draw(P,t),Z)}
-  for(const e of TL.texts){if(e.k==='say')drawText(e,t,P);else if(e.lab)drawText(e.lab,t,P)}
-  shadow(0);if(!grainPat)grainPat=ctx.createPattern(GRAIN,'repeat');ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.55;ctx.fillStyle=grainPat;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  for(const L of Wd.layers){if(L.sky){L.draw(P,t,Z);continue}if(L.count){if(OPT.text)layer(L.f,()=>{for(const e of TL.texts)if(e.k==='count')drawCount(e,t,P)},Z);continue}layer(L.f,()=>L.draw(P,t),Z)}
+  if(OPT.text)for(const e of TL.texts){if(e.k==='say')drawText(e,t,P);else if(e.lab)drawText(e.lab,t,P)}
+  shadow(0);if(OPT.grain){if(!grainPat)grainPat=ctx.createPattern(GRAIN,'repeat');ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.55;ctx.fillStyle=grainPat;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
   ui();
 }
 // ---------- sound ----------
@@ -595,7 +597,7 @@ function start(d){d=d||{};ta.value=typeof d.dsl==='string'?d.dsl:SAMPLE;$('pr').
   fontsReady.then(()=>{compile();T=Math.min(TL.TOT,2.2);draw();readyResolve(true)})}
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
 requestAnimationFrame(tick);
-window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES};
+window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES,set:o=>{Object.assign(OPT,o);draw()}};
 }
 </script>
 
