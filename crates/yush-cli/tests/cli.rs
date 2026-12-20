@@ -66,7 +66,7 @@ fn usage_errors() {
     assert!(
         String::from_utf8(out.stderr)
             .unwrap()
-            .starts_with("unknown command \"dance\". Commands: check, timeline, frame.")
+            .starts_with("unknown command \"dance\". Commands: check, timeline, frame, render.")
     );
     assert!(yush(&[]).status.success());
 }
@@ -132,4 +132,33 @@ fn frame_writes_a_png() {
     let w = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
     let h = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
     assert_eq!((w, h), (216, 384));
+}
+
+#[test]
+fn render_explains_bad_options() {
+    let p = script("render.yush", "mood day\nsay \"Hi\"\n");
+    let cases: [(&[&str], &str); 4] = [
+        (
+            &["render", &p],
+            "yush render needs an output file, like: yush render story.yush -o story.mp4.",
+        ),
+        (
+            &["render", &p, "-o", "x.mp4", "--fps", "24"],
+            "--fps takes 30 or 60, not \"24\".",
+        ),
+        (
+            &["render", &p, "-o", "x.mp4", "--width", "0"],
+            "--width takes an even number of pixels from 16 to 4320, not \"0\".",
+        ),
+        (
+            &["render", "-o", "x.mp4"],
+            "yush render needs a script file, like: yush render story.yush -o story.mp4.",
+        ),
+    ];
+    for (args, want) in cases {
+        let out = yush(args);
+        assert!(!out.status.success(), "{args:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(stderr.contains(want), "{args:?}: {stderr}");
+    }
 }

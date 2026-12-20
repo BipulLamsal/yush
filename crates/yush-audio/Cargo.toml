@@ -10,3 +10,9 @@ description = "SFX synthesis and mood drone; offline mix to WAV."
 workspace = true
 
 [dependencies]
+yush-timeline = { version = "0.0.1", path = "../yush-timeline" }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+yush-scene = { path = "../yush-scene" }
+yush-script = { path = "../yush-script" }

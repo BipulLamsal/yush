@@ -30,19 +30,25 @@ struct FillOut { @builtin(position) pos: vec4f, @location(0) color: vec4f };
 @fragment fn mask_fs(v: FillOut) -> @location(0) vec4f { return vec4f(1.0); }
 
 //!SECTION blur
-// ---- separable Gaussian blur over a mask ----
-struct Blur { dir: vec2f, sigma: f32, _pad: f32 };
+// ---- separable Gaussian blur over the shadow atlas ----
+// One quad per shadow slot, each with its own sigma; slots are separated
+// by empty gaps wider than any blur radius, so they never bleed together.
+struct Blur { dir: vec2f, _pad: vec2f };
 @group(1) @binding(0) var<uniform> blur: Blur;
 @group(1) @binding(1) var src: texture_2d<f32>;
 
-@fragment fn blur_fs(v: Full) -> @location(0) vec4f {
+struct BlurOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) sigma: f32 };
+@vertex fn blur_vs(@location(0) p: vec2f, @location(1) sigma: f32) -> BlurOut {
+  var o: BlurOut; o.pos = to_ndc(p); o.sigma = sigma; return o;
+}
+@fragment fn blur_fs(v: BlurOut) -> @location(0) vec4f {
   let size = vec2i(textureDimensions(src));
   let p = vec2i(v.pos.xy);
-  let r = i32(ceil(blur.sigma * 3.0));
+  let r = i32(ceil(v.sigma * 3.0));
   var sum = 0.0;
   var wsum = 0.0;
   for (var k = -r; k <= r; k++) {
-    let w = exp(-f32(k * k) / (2.0 * blur.sigma * blur.sigma));
+    let w = exp(-f32(k * k) / (2.0 * v.sigma * v.sigma));
     let q = clamp(p + vec2i(blur.dir) * k, vec2i(0), size - 1);
     sum += textureLoad(src, q, 0).r * w;
     wsum += w;

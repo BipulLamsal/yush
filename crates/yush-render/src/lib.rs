@@ -6,10 +6,13 @@
 //! - Paths are tessellated with lyon (static paths are cached) and drawn
 //!   into a 4× MSAA target with premultiplied-alpha blending in sRGB space,
 //!   like a 2D canvas.
-//! - A fill with a shadow first draws its shape into a half-resolution mask,
-//!   blurs it (separable Gaussian, sigma = shadowBlur / 2), and composites
-//!   the shadow colour through it at the shadow offset, then draws the fill.
-//! - A clip is written to the stencil buffer; clipped draws test it.
+//! - Every shadowed fill gets a slot in a half-resolution shadow atlas. All
+//!   masks are drawn in one pass and blurred in two (separable Gaussian,
+//!   sigma = shadowBlur / 2, per slot). The main pass then draws everything
+//!   in order, compositing each shadow from its slot just before its fill,
+//!   as canvas does.
+//! - A clip is written to the stencil buffer with its own id; clipped draws
+//!   test for that id, so clips never need the stencil cleared.
 //! - The grain is a final soft-light pass over the resolved frame.
 
 use bytemuck::{Pod, Zeroable};
@@ -64,11 +67,14 @@ const UNIFORM_STRIDE: u64 = 256;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct BlurParams {
-    dir: [f32; 2],
+struct BlurVertex {
+    pos: [f32; 2],
     sigma: f32,
-    _pad: f32,
 }
+
+/// Empty pixels between shadow slots in the atlas: wider than the largest
+/// blur radius, so slots never bleed into each other.
+const ATLAS_GAP: u32 = 32;
 
 /// A tessellated path in its own coordinates.
 #[derive(Default)]
@@ -86,9 +92,11 @@ struct Targets {
     resolve_view: wgpu::TextureView,
     output: wgpu::Texture,
     output_view: wgpu::TextureView,
-    mask_a: wgpu::TextureView,
-    mask_b: wgpu::TextureView,
-    mask_size: (u32, u32),
+    /// Shadow masks, packed: masks are drawn into `atlas_a`, blurred
+    /// across into `atlas_b` and back into `atlas_a`.
+    atlas_a: wgpu::TextureView,
+    atlas_b: wgpu::TextureView,
+    atlas_size: u32,
 }
 
 pub struct Renderer {
@@ -110,7 +118,7 @@ pub struct Renderer {
     linear: wgpu::Sampler,
     grain_tile: wgpu::TextureView,
     targets: Option<Targets>,
-    cache: HashMap<usize, (Arc<Path>, Mesh)>,
+    cache: HashMap<usize, (Arc<Path>, Arc<Mesh>)>,
 }
 
 fn shader_source(section: &str) -> String {
@@ -341,13 +349,18 @@ impl Renderer {
             None,
             1,
         );
+        let blur_vertex_layout = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<BlurVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32],
+        };
         let blur = pipeline(
             "blur",
             &layout(Some(&blur_bgl)),
             &blur_mod,
-            "full_vs",
+            "blur_vs",
             "blur_fs",
-            &[],
+            &[Some(blur_vertex_layout)],
             MASK,
             None,
             all,
@@ -474,7 +487,7 @@ impl Renderer {
             })
         };
         use wgpu::TextureUsages as U;
-        let mask_size = (width.div_ceil(2), height.div_ceil(2));
+        let atlas_size = self.device.limits().max_texture_dimension_2d.min(4096);
         let resolve = tex(
             width,
             height,
@@ -493,46 +506,34 @@ impl Renderer {
             resolve,
             output_view: view(&output),
             output,
-            mask_a: view(&tex(
-                mask_size.0,
-                mask_size.1,
+            atlas_a: view(&tex(
+                atlas_size,
+                atlas_size,
                 MASK,
                 U::RENDER_ATTACHMENT | U::TEXTURE_BINDING,
                 1,
             )),
-            mask_b: view(&tex(
-                mask_size.0,
-                mask_size.1,
+            atlas_b: view(&tex(
+                atlas_size,
+                atlas_size,
                 MASK,
                 U::RENDER_ATTACHMENT | U::TEXTURE_BINDING,
                 1,
             )),
-            mask_size,
+            atlas_size,
         });
     }
 
-    fn mesh(&mut self, path: &Arc<Path>, stroke: Option<f32>) -> Mesh {
+    fn mesh(&mut self, path: &Arc<Path>, stroke: Option<f32>) -> Arc<Mesh> {
         let key = Arc::as_ptr(path) as usize;
         // Paths the scene keeps (shared Arcs) are cached; per-frame paths are not.
         let cacheable = stroke.is_none() && Arc::strong_count(path) > 1;
         if cacheable && let Some((_, m)) = self.cache.get(&key) {
-            return Mesh {
-                verts: m.verts.clone(),
-                idx: m.idx.clone(),
-            };
+            return m.clone();
         }
-        let m = tessellate(path, stroke, FillRule::NonZero);
+        let m = Arc::new(tessellate(path, stroke, FillRule::NonZero));
         if cacheable {
-            self.cache.insert(
-                key,
-                (
-                    path.clone(),
-                    Mesh {
-                        verts: m.verts.clone(),
-                        idx: m.idx.clone(),
-                    },
-                ),
-            );
+            self.cache.insert(key, (path.clone(), m.clone()));
         }
         m
     }
@@ -542,51 +543,36 @@ impl Renderer {
     pub fn render(&mut self, list: &DrawList, width: u32, height: u32) -> Vec<u8> {
         self.targets(width, height);
         let scale = (width as f64 / LOGICAL_WIDTH) as f32;
+        let (fw, fh) = (width as f32, height as f32);
+        let atlas = self.targets.as_ref().unwrap().atlas_size;
         let xf_dev = |xf: &Affine, p: [f32; 2]| {
             let q = xf.apply([p[0] as f64, p[1] as f64]);
             [q[0] as f32 * scale, q[1] as f32 * scale]
         };
 
-        // Build all geometry on the CPU first.
+        // ---- Build all geometry on the CPU ----
         let mut verts: Vec<Vertex> = Vec::new();
         let mut idx: Vec<u32> = Vec::new();
+        // Shadow masks, in atlas pixels.
+        let mut mverts: Vec<Vertex> = Vec::new();
+        let mut midx: Vec<u32> = Vec::new();
         let mut comp: Vec<CompVertex> = Vec::new();
-        let mut blurs: Vec<BlurParams> = Vec::new();
-        enum Step {
-            Draw {
-                range: std::ops::Range<u32>,
-                clip: Option<usize>,
-            },
-            SetClip {
-                range: std::ops::Range<u32>,
-            },
-            Shadow {
-                mask: std::ops::Range<u32>,
-                scissor: [u32; 4],
-                blur: u32,
-                comp: std::ops::Range<u32>,
-                clip: Option<usize>,
-            },
-        }
-        let mut steps: Vec<Step> = Vec::new();
-        let push_mesh = |m: &Mesh,
-                         xf: &Affine,
-                         color: [f32; 4],
-                         verts: &mut Vec<Vertex>,
-                         idx: &mut Vec<u32>| {
+        let mut segments: Vec<Segment> = vec![Segment::default()];
+        let mut packer = Packer::new(atlas);
+        let mut grain = None;
+        let mut active_clip: Option<usize> = None;
+        let mut clip_id: u32 = 0;
+        let push = |m: &Mesh,
+                    map: &dyn Fn([f32; 2]) -> [f32; 2],
+                    color: [f32; 4],
+                    verts: &mut Vec<Vertex>,
+                    idx: &mut Vec<u32>| {
             let base = verts.len() as u32;
             let start = idx.len() as u32;
-            verts.extend(m.verts.iter().map(|&p| Vertex {
-                pos: xf_dev(xf, p),
-                color,
-            }));
+            verts.extend(m.verts.iter().map(|&p| Vertex { pos: map(p), color }));
             idx.extend(m.idx.iter().map(|i| i + base));
             start..idx.len() as u32
         };
-        let mut grain = None;
-        let mut active_clip: Option<usize> = None;
-        let (fw, fh) = (width as f32, height as f32);
-        let mask_size = self.targets.as_ref().unwrap().mask_size;
         for op in &list.ops {
             let clip = match op {
                 Op::Fill { clip, .. } | Op::Stroke { clip, .. } => *clip,
@@ -595,12 +581,37 @@ impl Renderer {
             if let Some(c) = clip
                 && active_clip != Some(c)
             {
+                if clip_id == 255 {
+                    // Out of stencil ids: wipe the stencil and start again.
+                    let mut full = Path::new();
+                    full.rect(-1.0, -1.0, LOGICAL_WIDTH + 2.0, 1e5);
+                    let m = tessellate(&full, None, FillRule::NonZero);
+                    let range = push(
+                        &m,
+                        &|p| xf_dev(&Affine::IDENTITY, p),
+                        [0.0; 4],
+                        &mut verts,
+                        &mut idx,
+                    );
+                    segments
+                        .last_mut()
+                        .unwrap()
+                        .steps
+                        .push(Step::SetClip { range, id: 0 });
+                    clip_id = 0;
+                }
+                clip_id += 1;
                 let cl = &list.clips[c];
                 let m = tessellate(&cl.path, None, cl.rule);
-                let range = push_mesh(&m, &cl.xf, [0.0; 4], &mut verts, &mut idx);
-                steps.push(Step::SetClip { range });
+                let range = push(&m, &|p| xf_dev(&cl.xf, p), [0.0; 4], &mut verts, &mut idx);
+                segments
+                    .last_mut()
+                    .unwrap()
+                    .steps
+                    .push(Step::SetClip { range, id: clip_id });
                 active_clip = Some(c);
             }
+            let stencil = clip.map(|_| clip_id);
             match op {
                 Op::Fill {
                     path,
@@ -608,14 +619,14 @@ impl Renderer {
                     color,
                     rule,
                     shadow,
-                    clip,
+                    ..
                 } => {
                     let m = if *rule == FillRule::NonZero {
                         self.mesh(path, None)
                     } else {
-                        tessellate(path, None, *rule)
+                        Arc::new(tessellate(path, None, *rule))
                     };
-                    let range = push_mesh(&m, xf, premul(*color), &mut verts, &mut idx);
+                    let range = push(&m, &|p| xf_dev(xf, p), premul(*color), &mut verts, &mut idx);
                     if let Some(s) = shadow
                         && let Some(b) = path.bounds()
                     {
@@ -628,34 +639,46 @@ impl Renderer {
                         let y0 = corners.iter().map(|p| p[1]).fold(f32::MAX, f32::min) - pad;
                         let x1 = corners.iter().map(|p| p[0]).fold(f32::MIN, f32::max) + pad;
                         let y1 = corners.iter().map(|p| p[1]).fold(f32::MIN, f32::max) + pad;
-                        // Mask region (unshifted), clamped to the frame, in half-res pixels.
-                        let (cx0, cy0, cx1, cy1) =
-                            (x0.max(0.0), y0.max(0.0), x1.min(fw), y1.min(fh));
+                        // The part of the shadow that can land in the frame once
+                        // offset, plus a blur radius so sources just off-screen count.
+                        let (cx0, cy0) = (x0.max(-dx - pad), y0.max(-dy - pad));
+                        let (cx1, cy1) = (x1.min(fw - dx + pad), y1.min(fh - dy + pad));
                         if cx1 > cx0 && cy1 > cy0 {
-                            let sc = [
-                                (cx0 / 2.0).floor() as u32,
-                                (cy0 / 2.0).floor() as u32,
-                                ((cx1 / 2.0).ceil() as u32).min(mask_size.0),
-                                ((cy1 / 2.0).ceil() as u32).min(mask_size.1),
-                            ];
-                            let mask = push_mesh(&m, xf, [1.0; 4], &mut verts, &mut idx);
-                            let bi = blurs.len() as u32;
-                            blurs.push(BlurParams {
-                                dir: [1.0, 0.0],
-                                sigma: (sigma / 2.0).max(0.5),
-                                _pad: 0.0,
-                            });
-                            blurs.push(BlurParams {
-                                dir: [0.0, 1.0],
-                                sigma: (sigma / 2.0).max(0.5),
-                                _pad: 0.0,
-                            });
-                            // The shadow quad: the mask region moved by the offset.
+                            // Slot in half-resolution pixels.
+                            let (sx0, sy0) = ((cx0 / 2.0).floor(), (cy0 / 2.0).floor());
+                            let (sw, sh) = (
+                                ((cx1 / 2.0).ceil() - sx0) as u32,
+                                ((cy1 / 2.0).ceil() - sy0) as u32,
+                            );
+                            let slot = match packer.place(sw, sh) {
+                                Some(p) => p,
+                                None => {
+                                    segments.push(Segment::default());
+                                    packer = Packer::new(atlas);
+                                    packer
+                                        .place(sw, sh)
+                                        .expect("a shadow slot always fits an empty atlas")
+                                }
+                            };
+                            let (ax, ay) = (slot[0] as f32, slot[1] as f32);
+                            let mask = push(
+                                &m,
+                                &|p| {
+                                    let d = xf_dev(xf, p);
+                                    [d[0] / 2.0 - sx0 + ax, d[1] / 2.0 - sy0 + ay]
+                                },
+                                [1.0; 4],
+                                &mut mverts,
+                                &mut midx,
+                            );
                             let c0 = comp.len() as u32;
                             let col = premul(s.color);
                             let q = |x: f32, y: f32| CompVertex {
                                 pos: [x + dx, y + dy],
-                                uv: [x / fw, y / fh],
+                                uv: [
+                                    (x / 2.0 - sx0 + ax) / atlas as f32,
+                                    (y / 2.0 - sy0 + ay) / atlas as f32,
+                                ],
                                 color: col,
                             };
                             comp.extend([
@@ -666,72 +689,122 @@ impl Renderer {
                                 q(cx1, cy1),
                                 q(cx0, cy1),
                             ]);
-                            steps.push(Step::Shadow {
+                            let seg = segments.last_mut().unwrap();
+                            seg.slots.push(Slot {
                                 mask,
-                                scissor: sc,
-                                blur: bi,
+                                rect: [slot[0], slot[1], sw, sh],
+                                sigma: (sigma / 2.0).max(0.5),
+                            });
+                            seg.steps.push(Step::Shadow {
                                 comp: c0..comp.len() as u32,
-                                clip: *clip,
+                                clip: stencil,
                             });
                         }
                     }
-                    steps.push(Step::Draw { range, clip: *clip });
+                    segments.last_mut().unwrap().steps.push(Step::Draw {
+                        range,
+                        clip: stencil,
+                    });
                 }
                 Op::Stroke {
                     path,
                     xf,
                     color,
                     width,
-                    clip,
+                    ..
                 } => {
                     let m = self.mesh(path, Some(*width));
-                    let range = push_mesh(&m, xf, premul(*color), &mut verts, &mut idx);
-                    steps.push(Step::Draw { range, clip: *clip });
+                    let range = push(&m, &|p| xf_dev(xf, p), premul(*color), &mut verts, &mut idx);
+                    segments.last_mut().unwrap().steps.push(Step::Draw {
+                        range,
+                        clip: stencil,
+                    });
                 }
                 Op::Grain { alpha } => grain = Some(*alpha),
             }
         }
+        // Blur quads, one per slot, per segment.
+        let mut bverts: Vec<BlurVertex> = Vec::new();
+        for seg in &mut segments {
+            let b0 = bverts.len() as u32;
+            for sl in &seg.slots {
+                let [x, y, w, h] = sl.rect.map(|v| v as f32);
+                let v = |px: f32, py: f32| BlurVertex {
+                    pos: [px, py],
+                    sigma: sl.sigma,
+                };
+                bverts.extend([
+                    v(x, y),
+                    v(x + w, y),
+                    v(x + w, y + h),
+                    v(x, y),
+                    v(x + w, y + h),
+                    v(x, y + h),
+                ]);
+            }
+            seg.blur = b0..bverts.len() as u32;
+        }
 
+        // ---- GPU resources ----
         let dev = &self.device;
         let tg = self.targets.as_ref().unwrap();
-        let frame_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&[fw, fh, 0.0, 0.0]),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let frame_bg = dev.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.frame_bgl,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame_buf.as_entire_binding(),
-            }],
-        });
-        let vbuf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(nonempty(&verts)),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let ibuf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(nonempty(&idx)),
-            usage: wgpu::BufferUsages::INDEX,
-        });
-        let cbuf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(nonempty(&comp)),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let mut blur_bytes = vec![0u8; (blurs.len().max(1) as u64 * UNIFORM_STRIDE) as usize];
-        for (i, b) in blurs.iter().enumerate() {
-            let o = i * UNIFORM_STRIDE as usize;
-            blur_bytes[o..o + 16].copy_from_slice(bytemuck::bytes_of(b));
-        }
-        let blur_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: &blur_bytes,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
+        let uniform = |data: &[f32]| {
+            dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(data),
+                usage: wgpu::BufferUsages::UNIFORM,
+            })
+        };
+        let frame_bg_for = |buf: &wgpu::Buffer| {
+            dev.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.frame_bgl,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: buf.as_entire_binding(),
+                }],
+            })
+        };
+        let frame_buf = uniform(&[fw, fh, 0.0, 0.0]);
+        let frame_bg = frame_bg_for(&frame_buf);
+        let atlas_buf = uniform(&[atlas as f32, atlas as f32, 0.0, 0.0]);
+        let atlas_bg = frame_bg_for(&atlas_buf);
+        let buffer = |data: &[u8], usage| {
+            dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: data,
+                usage,
+            })
+        };
+        let vbuf = buffer(
+            bytemuck::cast_slice(nonempty(&verts)),
+            wgpu::BufferUsages::VERTEX,
+        );
+        let ibuf = buffer(
+            bytemuck::cast_slice(nonempty(&idx)),
+            wgpu::BufferUsages::INDEX,
+        );
+        let mvbuf = buffer(
+            bytemuck::cast_slice(nonempty(&mverts)),
+            wgpu::BufferUsages::VERTEX,
+        );
+        let mibuf = buffer(
+            bytemuck::cast_slice(nonempty(&midx)),
+            wgpu::BufferUsages::INDEX,
+        );
+        let cbuf = buffer(
+            bytemuck::cast_slice(nonempty(&comp)),
+            wgpu::BufferUsages::VERTEX,
+        );
+        let bvbuf = buffer(
+            bytemuck::cast_slice(nonempty(&bverts)),
+            wgpu::BufferUsages::VERTEX,
+        );
+        let mut blur_bytes = vec![0u8; 2 * UNIFORM_STRIDE as usize];
+        blur_bytes[0..8].copy_from_slice(bytemuck::cast_slice(&[1.0f32, 0.0]));
+        blur_bytes[UNIFORM_STRIDE as usize..UNIFORM_STRIDE as usize + 8]
+            .copy_from_slice(bytemuck::cast_slice(&[0.0f32, 1.0]));
+        let blur_buf = buffer(&blur_bytes, wgpu::BufferUsages::UNIFORM);
         let blur_bg = |src: &wgpu::TextureView| {
             dev.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
@@ -752,14 +825,14 @@ impl Renderer {
                 ],
             })
         };
-        let (blur_from_a, blur_from_b) = (blur_bg(&tg.mask_a), blur_bg(&tg.mask_b));
+        let (blur_from_a, blur_from_b) = (blur_bg(&tg.atlas_a), blur_bg(&tg.atlas_b));
         let comp_bg = dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.comp_bgl,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&tg.mask_a),
+                    resource: wgpu::BindingResource::TextureView(&tg.atlas_a),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -768,28 +841,83 @@ impl Renderer {
             ],
         });
 
+        // ---- Passes ----
         let mut enc = dev.create_command_encoder(&Default::default());
-        let mut first = true;
-        let main_pass = |enc: &mut wgpu::CommandEncoder, first: &mut bool, clear_stencil: bool| {
-            let color_load = if *first {
-                wgpu::LoadOp::Clear(wgpu::Color::BLACK)
-            } else {
-                wgpu::LoadOp::Load
-            };
-            let stencil_load = if *first || clear_stencil {
-                wgpu::LoadOp::Clear(0)
-            } else {
-                wgpu::LoadOp::Load
-            };
-            *first = false;
+        let atlas_pass = |enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView| {
             enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shadow atlas"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            })
+            .forget_lifetime()
+        };
+        for (si, seg) in segments.iter().enumerate() {
+            if !seg.slots.is_empty() {
+                // Masks into A.
+                {
+                    let mut p = atlas_pass(&mut enc, &tg.atlas_a);
+                    p.set_pipeline(&self.mask);
+                    p.set_bind_group(0, &atlas_bg, &[]);
+                    p.set_vertex_buffer(0, mvbuf.slice(..));
+                    p.set_index_buffer(mibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    for sl in &seg.slots {
+                        let [x, y, w, h] = sl.rect;
+                        p.set_scissor_rect(x, y, w, h);
+                        p.draw_indexed(sl.mask.clone(), 0, 0..1);
+                    }
+                }
+                // Blur A -> B across, B -> A down.
+                for (k, (dst, src_bg)) in [(&tg.atlas_b, &blur_from_a), (&tg.atlas_a, &blur_from_b)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("shadow blur"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: dst,
+                            depth_slice: None,
+                            resolve_target: None,
+                            // A keeps its gaps clear from the mask pass; B is cleared here.
+                            ops: wgpu::Operations {
+                                load: if k == 0 {
+                                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                                } else {
+                                    wgpu::LoadOp::Load
+                                },
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..Default::default()
+                    });
+                    p.set_pipeline(&self.blur);
+                    p.set_bind_group(0, &atlas_bg, &[]);
+                    p.set_bind_group(1, src_bg, &[(k as u64 * UNIFORM_STRIDE) as u32]);
+                    p.set_vertex_buffer(0, bvbuf.slice(..));
+                    p.draw(seg.blur.clone(), 0..1);
+                }
+            }
+            // The main pass for this segment.
+            let first = si == 0;
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &tg.msaa,
                     depth_slice: None,
-                    resolve_target: None,
+                    resolve_target: (si + 1 == segments.len()).then_some(&tg.resolve_view),
                     ops: wgpu::Operations {
-                        load: color_load,
+                        load: if first {
+                            wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                        } else {
+                            wgpu::LoadOp::Load
+                        },
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -800,137 +928,52 @@ impl Renderer {
                         store: wgpu::StoreOp::Discard,
                     }),
                     stencil_ops: Some(wgpu::Operations {
-                        load: stencil_load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                }),
-                ..Default::default()
-            })
-            .forget_lifetime()
-        };
-        let mask_pass = |enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, clear: bool| {
-            enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("mask"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: if clear {
-                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                        load: if first {
+                            wgpu::LoadOp::Clear(0)
                         } else {
                             wgpu::LoadOp::Load
                         },
                         store: wgpu::StoreOp::Store,
-                    },
-                })],
+                    }),
+                }),
                 ..Default::default()
-            })
-            .forget_lifetime()
-        };
-
-        let mut i = 0;
-        while i < steps.len() {
-            match &steps[i] {
-                Step::Shadow {
-                    mask,
-                    scissor,
-                    blur,
-                    comp: crange,
-                    clip,
-                } => {
-                    let [x0, y0, x1, y1] = *scissor;
-                    {
-                        let mut p = mask_pass(&mut enc, &tg.mask_a, true);
-                        p.set_pipeline(&self.mask);
-                        p.set_bind_group(0, &frame_bg, &[]);
+            });
+            p.set_bind_group(0, &frame_bg, &[]);
+            p.set_bind_group(1, &comp_bg, &[]);
+            p.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
+            for step in &seg.steps {
+                match step {
+                    Step::Draw { range, clip } => {
+                        p.set_pipeline(if clip.is_some() {
+                            &self.fill_clipped
+                        } else {
+                            &self.fill
+                        });
+                        p.set_stencil_reference(clip.unwrap_or(0));
                         p.set_vertex_buffer(0, vbuf.slice(..));
-                        p.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                        p.draw_indexed(mask.clone(), 0, 0..1);
+                        p.draw_indexed(range.clone(), 0, 0..1);
                     }
-                    for (k, (dst, src_bg)) in
-                        [(&tg.mask_b, &blur_from_a), (&tg.mask_a, &blur_from_b)]
-                            .into_iter()
-                            .enumerate()
-                    {
-                        let mut p = mask_pass(&mut enc, dst, k == 0);
-                        p.set_pipeline(&self.blur);
-                        p.set_bind_group(0, &frame_bg, &[]);
-                        p.set_bind_group(
-                            1,
-                            src_bg,
-                            &[((*blur as u64 + k as u64) * UNIFORM_STRIDE) as u32],
-                        );
-                        p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-                        p.draw(0..3, 0..1);
+                    Step::SetClip { range, id } => {
+                        p.set_pipeline(&self.clip_write);
+                        p.set_stencil_reference(*id);
+                        p.set_vertex_buffer(0, vbuf.slice(..));
+                        p.draw_indexed(range.clone(), 0, 0..1);
                     }
-                    let mut p = main_pass(&mut enc, &mut first, false);
-                    p.set_pipeline(if clip.is_some() {
-                        &self.comp_clipped
-                    } else {
-                        &self.comp
-                    });
-                    p.set_stencil_reference(1);
-                    p.set_bind_group(0, &frame_bg, &[]);
-                    p.set_bind_group(1, &comp_bg, &[]);
-                    p.set_vertex_buffer(0, cbuf.slice(..));
-                    p.draw(crange.clone(), 0..1);
-                    i += 1;
-                }
-                _ => {
-                    // A run of plain draws (and clip changes) shares one pass.
-                    let clear = matches!(steps[i], Step::SetClip { .. });
-                    let mut p = main_pass(&mut enc, &mut first, clear);
-                    p.set_bind_group(0, &frame_bg, &[]);
-                    p.set_vertex_buffer(0, vbuf.slice(..));
-                    p.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                    p.set_stencil_reference(1);
-                    let mut j = i;
-                    while j < steps.len() {
-                        match &steps[j] {
-                            Step::Draw { range, clip } => {
-                                p.set_pipeline(if clip.is_some() {
-                                    &self.fill_clipped
-                                } else {
-                                    &self.fill
-                                });
-                                p.draw_indexed(range.clone(), 0, 0..1);
-                            }
-                            Step::SetClip { range } if j == i => {
-                                p.set_pipeline(&self.clip_write);
-                                p.draw_indexed(range.clone(), 0, 0..1);
-                            }
-                            _ => break,
-                        }
-                        j += 1;
+                    Step::Shadow { comp: crange, clip } => {
+                        p.set_pipeline(if clip.is_some() {
+                            &self.comp_clipped
+                        } else {
+                            &self.comp
+                        });
+                        p.set_stencil_reference(clip.unwrap_or(0));
+                        p.set_vertex_buffer(0, cbuf.slice(..));
+                        p.draw(crange.clone(), 0..1);
                     }
-                    i = j;
                 }
             }
         }
-        if first {
-            drop(main_pass(&mut enc, &mut first, false));
-        }
-        // Resolve the MSAA target once, at the end.
-        drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("resolve"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &tg.msaa,
-                depth_slice: None,
-                resolve_target: Some(&tg.resolve_view),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Discard,
-                },
-            })],
-            ..Default::default()
-        }));
         let out_tex = if let Some(alpha) = grain {
-            let gbuf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: bytemuck::cast_slice(&[alpha, scale, 0.0, 0.0]),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
+            let gbuf = uniform(&[alpha, scale, 0.0, 0.0]);
             let gbg = dev.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &self.grain_bgl,
@@ -949,7 +992,7 @@ impl Renderer {
                     },
                 ],
             });
-            let mut p = mask_pass(&mut enc, &tg.output_view, true);
+            let mut p = atlas_pass(&mut enc, &tg.output_view);
             p.set_pipeline(&self.grain);
             p.set_bind_group(0, &frame_bg, &[]);
             p.set_bind_group(1, &gbg, &[]);
@@ -994,6 +1037,79 @@ impl Renderer {
             out.extend_from_slice(&data[s..s + (width * 4) as usize]);
         }
         out
+    }
+}
+
+/// One step of the main pass, in draw order.
+enum Step {
+    Draw {
+        range: std::ops::Range<u32>,
+        clip: Option<u32>,
+    },
+    SetClip {
+        range: std::ops::Range<u32>,
+        id: u32,
+    },
+    Shadow {
+        comp: std::ops::Range<u32>,
+        clip: Option<u32>,
+    },
+}
+
+struct Slot {
+    /// Mask indices (into the mask buffers).
+    mask: std::ops::Range<u32>,
+    /// x, y, width, height in the atlas.
+    rect: [u32; 4],
+    sigma: f32,
+}
+
+/// Draws that share one atlas. A frame whose shadows overflow the atlas is
+/// split into several segments.
+#[derive(Default)]
+struct Segment {
+    slots: Vec<Slot>,
+    steps: Vec<Step>,
+    blur: std::ops::Range<u32>,
+}
+
+/// Shelf packing for the shadow atlas, in arrival order.
+struct Packer {
+    size: u32,
+    x: u32,
+    y: u32,
+    shelf: u32,
+}
+
+impl Packer {
+    fn new(size: u32) -> Self {
+        Packer {
+            size,
+            x: ATLAS_GAP,
+            y: ATLAS_GAP,
+            shelf: 0,
+        }
+    }
+
+    fn place(&mut self, w: u32, h: u32) -> Option<[u32; 2]> {
+        if w + 2 * ATLAS_GAP > self.size || h + 2 * ATLAS_GAP > self.size {
+            panic!(
+                "shadow slot {w}x{h} is larger than the {0}x{0} atlas",
+                self.size
+            );
+        }
+        if self.x + w + ATLAS_GAP > self.size {
+            self.x = ATLAS_GAP;
+            self.y += self.shelf + ATLAS_GAP;
+            self.shelf = 0;
+        }
+        if self.y + h + ATLAS_GAP > self.size {
+            return None;
+        }
+        let at = [self.x, self.y];
+        self.x += w + ATLAS_GAP;
+        self.shelf = self.shelf.max(h);
+        Some(at)
     }
 }
 

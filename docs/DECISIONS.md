@@ -13,6 +13,21 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-21 — Audio synthesis and MP4 export
+Decision:
+- `yush-audio` ports the prototype's Web Audio graphs to an offline 48 kHz mixer. It follows Web Audio's definitions where they matter:
+  - exponential ramps and set-target curves for parameters;
+  - the Audio EQ Cookbook biquads, with Q in dB for low and high pass;
+  - waves defined as sine series, so the triangle and sawtooth start at 0 and rise. Matching this phase lifted envelope correlation from 0.87 to 0.97+.
+  Square and sawtooth use PolyBLEP against aliasing. Noise and the flicker buzz are seeded.
+- The drone fades out over the last 0.5 s, and the file ends with a 20 ms fade, so a video never stops mid-tone. The prototype instead stops when playback ends.
+- Window clicks need the world's windows, so `Scene::cues()` adds them to the timeline's cues. Its list matches the prototype's cue for cue in all five stories.
+- `tests/golden/prototype/<story>/audio.json` is the prototype's sound rendered offline (`OfflineAudioContext`, `Math.random` seeded, every cue fired at its time), stored as a 10 ms RMS envelope. The Rust mix must reach correlation >= 0.965, a median level difference <= 0.5 dB, a 90th percentile <= 1.6 dB, and an energy ratio of 0.98-1.025. Clean mixes measure 0.970-0.9985, 0.00-0.08 dB, up to 1.2 dB and 0.4-1.3%. Making pops 36% louder fails every story. Capture `--verify` compares envelopes within 1e-5, because Chromium's audio thread can flip the last digit.
+- `yush-export` streams RGBA frames to ffmpeg's stdin from a writer thread, so rendering and encoding overlap. The sound is a temporary WAV input, and the output is H.264 (libx264 `veryfast`, CRF 18, yuv420p tagged BT.709) plus AAC 192k with `+faststart`. A story has round(duration x fps) frames, and the sound is cut to the same length.
+Why: matching the browser's graphs keeps the editor preview and the exported video sounding the same. `veryfast` encodes 2.2x faster than `medium`. On a laptop iGPU that took export from 1.0x to 1.6x real time (18.6 s story in 11.5 s, 1080x1920 at 30 fps), and the quality loss on flat cut-paper graphics is not visible.
+Alternatives considered: running Web Audio headless for export (needs a browser on the server); `medium` preset (smaller files, slower than real time on laptops); hardware encoders (`h264_nvenc`, `vaapi`, `qsv`; fast but different per machine, so they would make output depend on the host).
+Consequences / follow-ups: the browser editor will play the same cues through Web Audio live. The offline mixer is for export.
+
 ## 2026-12-21 — Text: rustybuzz shaping, glyphs drawn as vector paths
 Decision:
 - Words are shaped with `rustybuzz` (a HarfBuzz port) from the bundled Anek instances, compiled into `yush-scene`. Glyph outlines become ordinary scene paths, cached once per glyph, and are filled through the same pipeline as the worlds. Stretching, the paper back layer, drop shadows and line clips need nothing text-specific in the renderer.
@@ -27,7 +42,7 @@ Consequences / follow-ups: non-Latin scripts need fonts with those glyphs (Anek 
 Decision:
 - `yush-scene` ports the prototype's worlds line for line: the same seeded RNG (mulberry32, `hash`, `vnoise`), the same call order, and canvas rules where they matter (arc end-angle adjustment, colour channels truncated by `css()`, `(120+x)|0` truncating toward zero). `Scene::frame(t, opts)` returns a `DrawList` (fills, strokes, clips, one grain op) and holds no per-frame state.
 - `tests/golden/prototype/lights.json` lists every window and bulb per world as the prototype builds them. The Rust worlds must match it to 1e-9, which catches any drift in RNG call order.
-- `yush-render` draws with lyon + wgpu: 4x MSAA, premultiplied alpha blended in sRGB space (Rgba8Unorm, like a 2D canvas), static paths tessellated once and cached. A canvas drop shadow is the fill drawn into a half-resolution mask, blurred with a separable Gaussian (sigma = shadowBlur / 2, the canvas definition), then composited in the shadow colour at the offset, untransformed as canvas does. Clips use the stencil buffer. Grain is a W3C soft-light pass of the 256-px tile in canvas pixels.
+- `yush-render` draws with lyon + wgpu: 4x MSAA, premultiplied alpha blended in sRGB space (Rgba8Unorm, like a 2D canvas), static paths tessellated once and cached. A canvas drop shadow is the fill drawn into a slot of a half-resolution shadow atlas, blurred with a separable Gaussian (sigma = shadowBlur / 2, the canvas definition), then composited in the shadow colour at the offset, untransformed as canvas does. All of a frame's masks are drawn in one pass and blurred in two (per-slot sigma; gaps wider than any blur radius), and everything else is one main pass that composites each shadow just before its fill. Going from four passes per shadow to this cut a valley frame from 23 to 18 ms on an Intel iGPU. Clips use the stencil buffer with one id per clip, so the stencil never needs clearing mid-pass. Grain is a W3C soft-light pass of the 256-px tile in canvas pixels.
 - The render golden test compares every `scene` golden (45 frames) and the grain golden. Per frame: SSIM on luma >= 0.98, and at most 1.5% of pixels off by more than 8 levels. Across all frames: on average at most 2.5% of pixels off by more than 4. Clean renders reach SSIM 0.9966 at worst, with 0.9% and 1.6% on the two pixel limits, on an Intel iGPU (GL) and on llvmpipe alike.
 - CI installs Mesa lavapipe (`mesa-vulkan-drivers`) and runs the render tests with `WGPU_BACKEND=vulkan`. The 50 ms budget is checked only with `YUSH_PERF=1` because software rasterizers take about 0.8 s per frame. On an Intel Iris Xe a full 1080x1920 frame, with scene, render and readback, takes about 20 ms.
 Why: SSIM alone missed a shadow drawn 12 px off (0.9967 fell only to 0.9922). With the pixel-share limits that mutation fails on both counts, while clean renders pass with margin.

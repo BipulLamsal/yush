@@ -50,4 +50,5 @@ All colours resolved from roles before reaching the renderer.
 - Parser: table tests per command, plus error-message snapshots.
 - Timeline: golden JSON for the sample scripts in `tests/scripts/`.
 - Render: golden PNGs at fixed times, compared with a perceptual tolerance. First goldens come from the browser prototype (Phase 0) so the Rust engine is measured against the look we already like.
-- Audio: cue list snapshots; WAV length and peak checks (not bit-exact).
+- Audio: the full cue list (window clicks included) matches the prototype's. The mix's 10 ms loudness envelope is compared with the prototype's own Web Audio graphs rendered offline in Chromium (`audio.json` per story): correlation, level difference and energy. It is not compared sample by sample, because the noise is seeded differently on each side.
+- Export: an end-to-end MP4 test checks the streams and frame count, decodes the sound, and finds a window click within one frame of its cue.

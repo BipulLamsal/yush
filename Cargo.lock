@@ -1492,6 +1492,12 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 [[package]]
 name = "yush-audio"
 version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "yush-scene",
+ "yush-script",
+ "yush-timeline",
+]
 
 [[package]]
 name = "yush-cli"
@@ -1499,6 +1505,7 @@ version = "0.0.1"
 dependencies = [
  "png",
  "serde_json",
+ "yush-export",
  "yush-render",
  "yush-scene",
  "yush-script",
@@ -1508,6 +1515,13 @@ dependencies = [
 [[package]]
 name = "yush-export"
 version = "0.0.1"
+dependencies = [
+ "yush-audio",
+ "yush-render",
+ "yush-scene",
+ "yush-script",
+ "yush-timeline",
+]
 
 [[package]]
 name = "yush-render"

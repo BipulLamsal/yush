@@ -101,7 +101,37 @@ async function captureScript(page, name, src) {
     }, t);
     grain = { t, file: `${name}/grain/${frameName(t)}`, png: Buffer.from(dataUrl.split(',')[1], 'base64') };
   }
-  return { name, duration, timeline, frames, grain };
+  const audio = await captureAudio(page);
+  return { name, duration, timeline, frames, grain, audio };
+}
+
+// The story's sound, rendered offline with the prototype's own Web Audio
+// graphs: every cue fired at its time, the drone running throughout.
+// Math.random is seeded so the noise is the same on every run. Stored as a
+// 10 ms RMS envelope, which is what the Rust mix is compared against.
+async function captureAudio(page) {
+  return page.evaluate(async () => {
+    let seed = 1234567;
+    Math.random = () => {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+    const TL = window.__yush.TL, SR = 48000;
+    const off = new OfflineAudioContext(1, Math.ceil(TL.TOT * SR), SR);
+    let now = 0;
+    const ctx = new Proxy(off, { get: (o, k) => (k === 'currentTime' ? now : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
+    window.__yush.audioOffline(ctx, off, t => { now = t; });
+    const buf = await off.startRendering();
+    const d = buf.getChannelData(0), n = SR / 100, rms = [];
+    for (let i = 0; i < d.length; i += n) {
+      let s = 0, m = Math.min(n, d.length - i);
+      for (let j = 0; j < m; j++) s += d[i + j] * d[i + j];
+      rms.push(+Math.sqrt(s / m).toFixed(6));
+    }
+    return { window: 0.01, sample_rate: SR, rms };
+  });
 }
 
 async function main() {
@@ -139,6 +169,7 @@ async function main() {
       script: `tests/scripts/${r.name}.yush`,
       duration: r.duration,
       timeline: `${r.name}/timeline.json`,
+      audio: `${r.name}/audio.json`,
       frames: r.frames.map(f => ({ t: f.t, full: f.full, scene: f.scene })),
       ...(r.grain ? { grain: { t: r.grain.t, file: r.grain.file } } : {}),
     })),
@@ -148,6 +179,7 @@ async function main() {
   files.set('lights.json', JSON.stringify(lights, null, 1) + '\n');
   for (const r of results) {
     files.set(`${r.name}/timeline.json`, r.timeline + '\n');
+    files.set(`${r.name}/audio.json`, JSON.stringify(r.audio) + '\n');
     for (const f of r.frames) {
       files.set(f.full, f.fullPng);
       files.set(f.scene, f.scenePng);
@@ -161,10 +193,15 @@ async function main() {
       if (rel === 'manifest.json') continue; // chromium version may differ between machines
       const p = join(OUT, rel);
       if (!existsSync(p)) { diffs.push(`missing ${rel}`); continue; }
-      if (!Buffer.from(data).equals(await readFile(p))) diffs.push(`differs ${rel}`);
+      const disk = await readFile(p);
+      if (rel.endsWith('audio.json')) {
+        // Chromium's audio thread can flip the last digit between runs.
+        const a = JSON.parse(data).rms, b = JSON.parse(disk).rms;
+        if (a.length !== b.length || a.some((v, i) => Math.abs(v - b[i]) > 1e-5)) diffs.push(`differs ${rel}`);
+      } else if (!Buffer.from(data).equals(disk)) diffs.push(`differs ${rel}`);
     }
     if (diffs.length) { console.error(diffs.join('\n')); process.exit(1); }
-    console.log(`verified ${files.size - 1} files: identical`);
+    console.log(`verified ${files.size - 1} files: identical (audio envelopes within 1e-5)`);
     return;
   }
 

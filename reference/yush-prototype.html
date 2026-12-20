@@ -597,7 +597,12 @@ function start(d){d=d||{};ta.value=typeof d.dsl==='string'?d.dsl:SAMPLE;$('pr').
   fontsReady.then(()=>{compile();T=Math.min(TL.TOT,2.2);draw();readyResolve(true)})}
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
 requestAnimationFrame(tick);
-window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES,set:o=>{Object.assign(OPT,o);draw()},lights:n=>world(n).wins};
+window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES,set:o=>{Object.assign(OPT,o);draw()},lights:n=>world(n).wins,
+  // Golden capture: render the whole story's sound on an OfflineAudioContext. ctx is a proxy whose
+  // currentTime is set through at(t), so the SFX functions schedule at each cue's time.
+  audioOffline:(ctx,real,at)=>{AC=ctx;master=real.createGain();master.gain.value=.85;master.connect(real.destination);
+    NB=real.createBuffer(1,real.sampleRate,real.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    drone=null;muted=false;at(0);setDrone(TL.start);droneOn(true);for(const c of TL.cues){at(c.t);SFX[c.k]&&SFX[c.k](c.p)}}};
 }
 </script>
 

@@ -10,3 +10,10 @@ description = "Frame loop and PNG/MP4 output via ffmpeg."
 workspace = true
 
 [dependencies]
+yush-audio = { version = "0.0.1", path = "../yush-audio" }
+yush-render = { version = "0.0.1", path = "../yush-render" }
+yush-scene = { version = "0.0.1", path = "../yush-scene" }
+
+[dev-dependencies]
+yush-script = { path = "../yush-script" }
+yush-timeline = { path = "../yush-timeline" }

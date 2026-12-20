@@ -19,5 +19,6 @@ yush-scene = { version = "0.0.1", path = "../yush-scene" }
 [dev-dependencies]
 png = "0.18.1"
 serde_json = "1.0.157"
+yush-scene = { path = "../yush-scene" }
 yush-script = { path = "../yush-script" }
 yush-timeline = { path = "../yush-timeline" }

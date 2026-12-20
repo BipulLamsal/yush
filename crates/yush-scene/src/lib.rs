@@ -16,8 +16,8 @@ mod worlds;
 pub use draw::{Affine, Clip, DrawList, FillRule, Op, Painter, Shadow};
 
 use color::{LabPalette, Palette, mix};
-use yush_timeline::Timeline;
 use yush_timeline::yush_script::{Camera, Lights, Sun, World};
+use yush_timeline::{Cue, CueKind, Timeline};
 
 /// Canvas size in logical pixels.
 pub const WIDTH: f64 = 1080.0;
@@ -186,6 +186,39 @@ impl Scene {
     /// The lights `lights on/off/flicker` switch, for audio click timing.
     pub fn lights(&self) -> &[Light] {
         self.world.lights()
+    }
+
+    /// Every sound cue: the timeline's, plus the window clicks of `lights on`
+    /// and `lights off`, which depend on this world's windows. Up to 16
+    /// clicks per change, spread evenly over the windows' switch times.
+    /// Sorted by time; ties keep their order.
+    pub fn cues(&self) -> Vec<Cue> {
+        let mut cues = self.tl.cues.clone();
+        for e in &self.tl.lights {
+            let on = match e.mode {
+                Lights::On => true,
+                Lights::Off => false,
+                Lights::Flicker => continue,
+            };
+            let mut ws: Vec<f64> = self
+                .lights()
+                .iter()
+                .map(|w| e.t0 + if on { w.r * e.len } else { w.r * e.len * 0.5 })
+                .collect();
+            ws.sort_by(f64::total_cmp);
+            let every = ws.len().div_ceil(16);
+            for (i, &t) in ws.iter().enumerate() {
+                if i % every == 0 {
+                    cues.push(Cue::new(
+                        t,
+                        CueKind::Click,
+                        Some(if on { 1.0 } else { 0.6 }),
+                    ));
+                }
+            }
+        }
+        cues.sort_by(|a, b| a.t.total_cmp(&b.t));
+        cues
     }
 
     /// The draw list for time `t` (seconds). Pure: same input, same output.

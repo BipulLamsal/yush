@@ -15,6 +15,7 @@
       "script": "tests/scripts/app-launch.yush",
       "duration": 15.304,
       "timeline": "app-launch/timeline.json",
+      "audio": "app-launch/audio.json",
       "frames": [
         {
           "t": 0,
@@ -68,6 +69,7 @@
       "script": "tests/scripts/base-camp-trek.yush",
       "duration": 17.426000000000002,
       "timeline": "base-camp-trek/timeline.json",
+      "audio": "base-camp-trek/audio.json",
       "frames": [
         {
           "t": 0,
@@ -121,6 +123,7 @@
       "script": "tests/scripts/hackathon.yush",
       "duration": 18.616,
       "timeline": "hackathon/timeline.json",
+      "audio": "hackathon/audio.json",
       "frames": [
         {
           "t": 0,
@@ -178,6 +181,7 @@
       "script": "tests/scripts/lake-festival.yush",
       "duration": 15.524,
       "timeline": "lake-festival/timeline.json",
+      "audio": "lake-festival/audio.json",
       "frames": [
         {
           "t": 0,
@@ -231,6 +235,7 @@
       "script": "tests/scripts/tea-shop.yush",
       "duration": 17.868,
       "timeline": "tea-shop/timeline.json",
+      "audio": "tea-shop/audio.json",
       "frames": [
         {
           "t": 0,

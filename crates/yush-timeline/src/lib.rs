@@ -175,7 +175,7 @@ pub struct Cue {
 }
 
 impl Cue {
-    fn new(t: f64, kind: CueKind, param: Option<f64>) -> Self {
+    pub fn new(t: f64, kind: CueKind, param: Option<f64>) -> Self {
         Cue {
             t,
             kind,
