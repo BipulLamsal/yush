@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yush motion engine</title>
+<meta name="claude:search" content="A prototype motion graphics engine that turns a short story script into a vertical animated video with sound. A layered flat-vector mountain valley with a city skyline recolors from night to dusk to day, words pop in, a huge number counts up behind the mountains, windows light up and flicker, each with synthesized sound effects. Edit the script or let AI write one. Similar to After Effects explainer reels or Kurzgesagt-style motion design.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1430;--ink:#eef2ff;--mute:#9aa8c7;--line:#22305a;--panel:#101b3c;--gold:#ffd98a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Poppins,system-ui,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{max-width:1240px;margin:auto;padding:22px 20px 6px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+.top h1{font-size:clamp(32px,4vw,44px);font-weight:800}
+.top h1 span{color:var(--gold)}
+.top p{margin:0;color:var(--mute);max-width:64ch}
+</style>
+<header class="top"><h1>Yush<span>.</span></h1><p>Story in, motion out. A dozen lines of script become a scored, animated vertical video; the engine does the art, motion and sound.</p></header>
+
+<style>
+.app{max-width:1240px;margin:auto;padding:16px 20px 40px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+.col{width:min(100%,calc((100vh - 170px)*9/16),480px);margin:auto}
+@media(max-width:860px){.col{width:min(100%,420px)}}
+.stage{position:relative;aspect-ratio:9/16;border-radius:18px;overflow:hidden;background:#091330;cursor:pointer}
+.stage canvas{display:block;width:100%;height:100%}
+.big{position:absolute;inset:0;margin:auto;width:96px;height:96px;border-radius:50%;border:0;background:var(--gold);color:#0b1430;display:grid;place-items:center;cursor:pointer}
+.big[hidden]{display:none}
+.ctl{display:flex;align-items:center;gap:6px;margin-top:10px}
+.ctl button{flex:none;width:44px;height:44px;border:1px solid var(--line);background:var(--panel);border-radius:12px;cursor:pointer;display:grid;place-items:center;padding:0}
+.ctl button.main{background:var(--gold);color:#0b1430;border-color:var(--gold)}
+.ctl input{flex:1;accent-color:var(--gold);height:44px}
+.time{font-size:13px;color:var(--mute);margin:4px 0 0;text-align:center}
+</style>
+<main class="app">
+  <div class="col">
+    <div class="stage" id="stage">
+      <canvas id="cv" role="img" aria-label="Animated story video"></canvas>
+      <button class="big" id="big" aria-label="Play with sound"><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
+    </div>
+    <div class="ctl">
+      <button id="restart" aria-label="Restart" title="Restart"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+      <button id="play" class="main" aria-label="Play or pause" title="Play or pause (space)"></button>
+      <input id="sc" type="range" min="0" max="1000" value="0" aria-label="Timeline">
+      <button id="mute" aria-label="Mute" title="Sound on or off"></button>
+    </div>
+    <p class="time" id="time"></p>
+  </div>
+
+<style>
+.side{display:grid;gap:12px;align-content:start}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px}
+.side label{font-weight:600;font-size:15px}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:#08102a;padding:10px 12px;font-size:16px;resize:vertical}
+#dsl{font:14px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:330px;white-space:pre;overflow-x:auto}
+@media(max-width:600px){#dsl{font-size:16px}}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 120px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#08102a;font-weight:600;cursor:pointer}
+.row button.pri{background:var(--gold);color:#0b1430;border-color:var(--gold)}
+.row button:disabled{opacity:.45;cursor:default}
+.st{margin:0;font-size:14px;color:var(--mute)}
+.stat{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline}
+.stat b{font-family:Poppins,sans-serif;font-size:30px;color:var(--gold);font-weight:800}
+.stat span{color:var(--mute);font-size:14px}
+#warn{margin:0;padding-left:18px;font-size:14px;color:#ffb37a}
+#warn:empty{display:none}
+.note{font-size:13px;color:var(--mute);margin:0}
+details{border-top:1px solid var(--line);padding-top:4px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px;margin:0 0 8px}
+dt{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;white-space:nowrap;color:var(--gold)}
+dd{margin:0;color:var(--mute)}
+</style>
+  <aside class="side">
+    <div class="stat"><div><b id="tok">0</b> <span>tokens of script</span></div><div><b id="dur">0</b> <span>seconds of scored video</span></div></div>
+    <section class="box" id="ai" hidden>
+      <label for="pr">Describe a story, or a change to this one</label>
+      <textarea id="pr" rows="2" placeholder="A 20-second teaser for a Pokhara music festival"></textarea>
+      <div class="row"><button id="gen" class="pri">Write new</button><button id="edit">Edit current</button></div>
+      <p class="st" id="st" aria-live="polite"></p>
+    </section>
+    <p class="note" id="ainote" hidden>Writing with AI isn't available in this view, so edit the script by hand.</p>
+    <label for="dsl">Script</label>
+    <textarea id="dsl" spellcheck="false" wrap="off" rows="15"></textarea>
+    <ul id="warn"></ul>
+    <p class="note">Sample story. Change any line and the video re-cuts itself.</p>
+    <details>
+      <summary>All commands</summary>
+      <dl>
+        <dt>mood night</dt><dd>Recolours the whole valley: night, dawn, dusk, day or sunset.</dd>
+        <dt>say "…"</dt><dd>A line of story; words pop in with sound, then lift away.</dd>
+        <dt>count 0 48 "hours"</dt><dd>A giant number ticks up behind the mountains.</dd>
+        <dt>lights on · off · flicker</dt><dd>City windows switch on one by one, go dark, or stutter.</dd>
+        <dt>sun rise · set</dt><dd>The sun climbs over the range or sinks behind it.</dd>
+        <dt>camera push · pull</dt><dd>A slow push in or ease back out.</dd>
+        <dt>wait 1</dt><dd>Hold, in seconds.</dd>
+      </dl>
+    </details>
+  </aside>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const cv=$('cv'),ctx=cv.getContext('2d'),mx=document.createElement('canvas').getContext('2d'),ta=$('dsl');
+const W=1080,H=1920,FILT='filter' in ctx;
+const FD="Poppins,system-ui,sans-serif";
+const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,lerp=(a,b,u)=>a+(b-a)*u;
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,eout=x=>1-Math.pow(1-x,3);
+const back=x=>{const c=1.70158,c3=c+1;return 1+c3*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+const SAMPLE=`// a 48-hour hackathon teaser
+mood night
+say "Once a year,"
+say "this valley stays awake."
+lights on
+wait 0.6
+lights flicker
+mood dusk
+count 0 48 "hours"
+sun rise
+mood day
+camera push
+say "of building what"
+say "Nepal needs next."`;
+
+const SPEC=`You write Yush scripts: short stories for a 15-25 second vertical motion-graphics video set in a layered Himalayan valley with a small city (pagoda, buildings, stupa with prayer flags). One command per line.
+mood night|dawn|dusk|day|sunset  recolours the whole scene.
+say "text"  one short line of story, 2 to 6 words. Split longer sentences across several say lines.
+count FROM TO "label"  a giant number counting up behind the mountains, label shown under it (one or two words). Plain digits.
+lights on|off|flicker  city windows.
+sun rise|set
+camera push|pull  slow camera move.
+wait SECONDS
+Rules: 8 to 16 commands. Start with a mood. Use moods and lights to make the story feel like time passing. At most two counts. Numbers must be true if they claim a fact. Output only the script: no backticks, no commentary.`;
+
+// ---------- palettes ----------
+const PAL={
+night:{top:'#091330',bot:'#1f3d6b',farS:'#2a4a78',farL:'#3a6293',nearS:'#213f6a',nearL:'#2f5788',snow:'#a9c1de',snowS:'#7d9cc4',hillF:'#1c375f',hill:'#162e52',tree:'#11264a',city:'#0c1c3a',cloud:'#2c4a78',sun:'#fff1c9',stars:1,moon:1,win:1},
+dawn:{top:'#3a4a86',bot:'#f3c1a0',farS:'#8b8fb8',farL:'#b9b6d4',nearS:'#646b9c',nearL:'#9498c2',snow:'#fff1e8',snowS:'#d6cde0',hillF:'#4d5d8e',hill:'#3c4b7c',tree:'#2f3d6c',city:'#24305b',cloud:'#ffe2cf',sun:'#ffe6b3',stars:.2,moon:.15,win:.7},
+dusk:{top:'#2f3470',bot:'#c493a6',farS:'#7a72a3',farL:'#a497bf',nearS:'#5b5a8e',nearL:'#8580b1',snow:'#f3e6ee',snowS:'#c8bcd8',hillF:'#4a5689',hill:'#3a4677',tree:'#2d3866',city:'#222c55',cloud:'#f1d6cf',sun:'#ffe3b8',stars:.35,moon:.3,win:.95},
+day:{top:'#2c7c86',bot:'#a7d6c6',farS:'#86c0b8',farL:'#b4ded3',nearS:'#5c9f9c',nearL:'#88c6be',snow:'#f3fbf8',snowS:'#cde6e0',hillF:'#4b8f8d',hill:'#377a7c',tree:'#2b6466',city:'#1d4658',cloud:'#e6f4ee',sun:'#fff3d6',stars:0,moon:0,win:.25},
+sunset:{top:'#3e2f6a',bot:'#f0a078',farS:'#a8768c',farL:'#d39c9f',nearS:'#74557d',nearL:'#a87b93',snow:'#ffe8d8',snowS:'#e2bcbe',hillF:'#5c4673',hill:'#4a3964',tree:'#3a2c56',city:'#2a2146',cloud:'#ffd9c2',sun:'#ffd28a',stars:.15,moon:0,win:.85}};
+const MOODS=Object.keys(PAL);
+const PN={};for(const m of MOODS){PN[m]={};for(const k in PAL[m])PN[m][k]=typeof PAL[m][k]==='string'?hex(PAL[m][k]):PAL[m][k]}
+function mixP(a,b,u){const o={};for(const k in a)o[k]=Array.isArray(a[k])?a[k].map((v,i)=>lerp(v,b[k][i],u)):lerp(a[k],b[k],u);return o}
+const css=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+const mixC=(a,b,u)=>a.map((v,i)=>lerp(v,b[i],u));
+const WHITE=[255,255,255],GOLD=[255,217,138];
+
+// ---------- static scene geometry ----------
+const R=rng(7);
+const far=[-160,170,470,760,1060,1300].map(x=>({x:x+R()*50,w:560+R()*140,h:470+R()*190,b:1290}));
+const near=[40,400,760,1110].map(x=>({x:x+R()*50,w:680+R()*140,h:300+R()*140,b:1380}));
+const stars=Array.from({length:130},()=>({x:R()*1300-110,y:R()*1150,r:R()*2.6+.8,p:R()*6}));
+const clouds=[{x:120,y:330,s:1.1,v:9},{x:760,y:220,s:.8,v:6},{x:520,y:620,s:1.3,v:12},{x:-200,y:880,s:.9,v:8},{x:980,y:960,s:1,v:10}];
+const hillY=x=>1452+26*Math.sin(x*.0062)+16*Math.sin(x*.017+1.3);
+const hillFY=x=>1405+30*Math.sin(x*.0049+2)+14*Math.sin(x*.013);
+const trees=[];for(let x=-180;x<1300;x+=26+R()*30){trees.push({x,s:.7+R()*.7,f:R()<.45})}
+const blds=[{x:300,w:150,h:230,r:'peak'},{x:440,w:120,h:300,r:'flat'},{x:550,w:190,h:360,r:'peak'},{x:730,w:130,h:250,r:'flat'},{x:180,w:120,h:170,r:'flat'}];
+const wins=[];
+blds.forEach(b=>{const cols=Math.max(1,Math.floor((b.w-24)/30)),rows=Math.max(1,Math.floor((b.h-60)/40)),gx=(b.w-cols*30)/2+8;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)wins.push({x:b.x+gx+c*30,y:1920-150-b.h+46+r*40,w:15,h:20,r:R(),f:R(),i:wins.length})});
+for(let k=0;k<3;k++)wins.push({x:118+k*0,y:1620+k*70,w:16,h:20,r:R(),f:R(),i:wins.length});
+
+// ---------- parse & build ----------
+const num=s=>{if(s==null||s==='')return null;const v=+String(s).replace(/,/g,'');return Number.isFinite(v)?v:null};
+function tok(line){const out=[],re=/"([^"]*)"|(\S+)/g;let m;while((m=re.exec(line)))out.push(m[1]!==undefined?{t:m[1],q:1}:{t:m[2],q:0});return out}
+let TL=null;
+function compile(){
+  const warns=[],cmds=[];
+  ta.value.split('\n').forEach((raw,li)=>{
+    const line=raw.trim();if(!line||line.startsWith('//'))return;
+    const tk=tok(line),v=tk[0].t.toLowerCase(),a=tk.slice(1),s=a.map(x=>x.t).join(' '),w=m=>warns.push('Line '+(li+1)+': '+m);
+    if(v==='mood'){const m=s.toLowerCase();if(!PAL[m])return w('mood is one of '+MOODS.join(', '));cmds.push({v,m})}
+    else if(v==='say'){if(!s)return w('say needs text');cmds.push({v,s})}
+    else if(v==='count'){const n=a.filter(x=>!x.q&&num(x.t)!==null).map(x=>num(x.t));if(!n.length)return w('count needs a number');cmds.push({v,a:n.length>1?n[0]:0,b:n.length>1?n[1]:n[0],label:a.filter(x=>x.q||num(x.t)===null).map(x=>x.t).join(' ')})}
+    else if(v==='lights'){const m=s.toLowerCase();if(!['on','off','flicker'].includes(m))return w('lights on, off or flicker');cmds.push({v,m})}
+    else if(v==='sun'){const m=s.toLowerCase();if(!['rise','set'].includes(m))return w('sun rise or sun set');cmds.push({v,m})}
+    else if(v==='camera'){const m=s.toLowerCase();if(!['push','pull'].includes(m))return w('camera push or pull');cmds.push({v,m})}
+    else if(v==='wait'){const d=num(a[0]&&a[0].t);cmds.push({v,d:clamp(d===null?1:d,0,8)})}
+    else w('unknown command "'+tk[0].t+'"');
+  });
+  let t=.5;const moods=[],texts=[],lights=[],suns=[],cams=[],cues=[];
+  const cue=(at,k,p)=>cues.push({t:at,k,p});
+  for(const c of cmds){
+    if(c.v==='mood'){moods.push({m:c.m,t0:t,len:1.8});cue(t,'swell');cue(t,'drone',c.m);t+=.25}
+    else if(c.v==='say'){const words=c.s.split(/\s+/),d=.55+words.length*.13+1.05+c.s.length*.012;texts.push({k:'say',s:c.s,words,t0:t});cue(t,'whoosh');words.forEach((_,i)=>cue(t+i*.13+.04,'pop',1+i*.07));t+=d}
+    else if(c.v==='count'){const len=clamp(1.3+Math.abs(c.b-c.a)*.03,1.6,3.2),e={k:'count',a:c.a,b:c.b,label:c.label,t0:t,len};texts.push(e);
+      const steps=Math.abs(Math.round(c.b)-Math.round(c.a)),every=Math.max(1,Math.ceil(steps/60));let prev=Math.round(c.a),n=0;
+      for(let i=1;i<=240;i++){const tt=t+len*i/240,v=Math.round(lerp(c.a,c.b,cnt(i/240)));if(v!==prev){if(n++%every===0)cue(tt,'tick',1+.8*i/240);prev=v}}
+      cue(t+len,'thump');if(c.label)cue(t+len+.15,'pop',.8);t+=len+1.2}
+    else if(c.v==='lights'){const len=c.m==='on'?1.6:c.m==='off'?.8:1.2;lights.push({m:c.m,t0:t,len});
+      if(c.m==='flicker'){cue(t,'buzz',len);for(let i=0;i<6;i++)cue(t+i*len/6+.05,'click',1.2)}
+      else{const ws=wins.map(w=>t+(c.m==='on'?w.r*len:w.r*len*.5)).sort((x,y)=>x-y);ws.filter((_,i)=>i%Math.ceil(ws.length/16)===0).forEach(x=>cue(x,'click',c.m==='on'?1:.6));if(c.m==='off')cue(t,'thunk')}
+      t+=c.m==='on'?.6:c.m==='off'?.4:1}
+    else if(c.v==='sun'){suns.push({m:c.m,t0:t,len:2.6});cue(t+.5,'chime',c.m==='rise'?1:.75);t+=.4}
+    else if(c.v==='camera'){cams.push({m:c.m,t0:t,len:3.2});cue(t,'swell',.5);t+=.2}
+    else if(c.v==='wait')t+=c.d;
+  }
+  const TOT=t+1.4;
+  texts.forEach((e,i)=>{e.tEnd=texts[i+1]?texts[i+1].t0:TOT+5});
+    for(const e of texts){if(e.k!=='say')continue;layWords(e)}
+  for(const e of texts){if(e.k==='count'&&e.label){const z=e.label;e.lab={k:'say',s:z,words:z.split(/\s+/),t0:e.t0+e.len+.1,tEnd:e.tEnd,size:150};layWords(e.lab,150,1080)}}
+  cues.sort((x,y)=>x.t-y.t);
+  TL={moods,texts,lights,suns,cams,cues,TOT,start:moods.length?moods[0].m:'night'};
+  const ul=$('warn');ul.textContent='';warns.slice(0,6).forEach(m=>{const li=document.createElement('li');li.textContent=m;ul.appendChild(li)});
+  $('tok').textContent=Math.ceil(ta.value.replace(/^\s*\/\/.*$/gm,'').trim().length/4);
+  $('dur').textContent=Math.round(TOT);
+}
+function cnt(p){return 1-Math.pow(1-p,2.2)}
+function layWords(e,size=148,yc=560){
+  size=e.size||size;mx.font='800 '+size+'px '+FD;const sp=mx.measureText(' ').width,maxW=980,lines=[[]];let lw=0;
+  e.words.forEach(w=>{const ww=mx.measureText(w).width;if(lines[lines.length-1].length&&lw+sp+ww>maxW){lines.push([]);lw=0}const L=lines[lines.length-1];L.push({w,ww});lw+=(L.length>1?sp:0)+ww});
+  if(lines.some(L=>L.reduce((a,x)=>a+x.ww,0)>1000)){e.size=size*.82;return layWords(e,e.size,yc)}
+  const lh=size*1.08,y0=(e.lab?1060:yc)-(lines.length*lh)/2;e.pos=[];e.size=size;
+  lines.forEach((L,li)=>{const tw=L.reduce((a,x)=>a+x.ww,0)+sp*(L.length-1);let x=540-tw/2;L.forEach(o=>{e.pos.push({w:o.w,x:x+o.ww/2,y:y0+li*lh+lh/2});x+=o.ww+sp})});
+  }
+
+// ---------- state at time t ----------
+function palAt(t){let p=PN[TL.start];for(const m of TL.moods){if(t<m.t0)break;p=mixP(p,PN[m.m],ease(clamp((t-m.t0)/m.len)))}return p}
+function sunAt(t){let s=0;for(const e of TL.suns){if(t<e.t0)break;s=lerp(s,e.m==='rise'?1:0,ease(clamp((t-e.t0)/e.len)))}return s}
+function camAt(t){let z=0;for(const e of TL.cams){if(t<e.t0)break;z=lerp(z,e.m==='push'?1:0,ease(clamp((t-e.t0)/e.len)))}return z}
+function winAt(w,t){let on=0;for(const e of TL.lights){if(t<e.t0)break;
+  if(e.m==='on'){const ts=e.t0+w.r*e.len;on=t>=ts?Math.max(on,clamp((t-ts)/.12)):on}
+  else if(e.m==='off'){const ts=e.t0+w.r*e.len*.5;if(t>=ts)on=on*(1-clamp((t-ts)/.15))}
+  else if(t<e.t0+e.len&&w.f<.45){const k=Math.floor((t-e.t0)*15+w.i*3.1);if(((k*2654435761+w.i*97)>>>0)%5<2)on=on*.08}}
+  return on}
+
+// ---------- drawing ----------
+let dpr=1,KS=1,T=0,playing=false,camX=0;
+function poly(p,c){ctx.beginPath();p.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+function layer(f,fn,Z){ctx.save();const sc=1+Z*f;ctx.translate(540,1350);ctx.scale(sc,sc);ctx.translate(-540-camX*f,-1350);fn();ctx.restore()}
+function peak(pk,S,L,sn,snS){
+  const{x,w,h,b}=pk,A=[x,b-h],Lb=[x-w/2,b],Rb=[x+w/2,b];
+  poly([Lb,A,Rb],S);poly([Lb,A,[x+w*.05,b]],L);
+  const s=.3,pl=[lerp(A[0],Lb[0],s),lerp(A[1],Lb[1],s)],pr=[lerp(A[0],Rb[0],s),lerp(A[1],Rb[1],s)],jag=[];
+  for(let k=1;k<6;k++){const u=k/6;jag.push([lerp(pl[0],pr[0],u),lerp(pl[1],pr[1],u)+(k%2?h*.09:-h*.01)])}
+  poly([A,pr,...jag.slice().reverse(),pl],snS);
+  const left=jag.filter(q=>q[0]<=x+4);poly([A,...(left.length?[[x+6,left[left.length-1][1]+h*.02]]:[]),...left.slice().reverse(),pl],sn);
+}
+function cloud(c,col,t){const x=((c.x+t*c.v)%1500+1500)%1500-250,y=c.y,s=c.s;ctx.fillStyle=col;ctx.beginPath();
+  ctx.arc(x,y,48*s,Math.PI,0);ctx.arc(x+62*s,y-26*s,66*s,Math.PI,0);ctx.arc(x+138*s,y-4*s,44*s,Math.PI,0);ctx.rect(x-48*s,y-1,230*s,22*s);ctx.fill()}
+function pine(x,y,s,col){poly([[x,y-62*s],[x-20*s,y-20*s],[x+20*s,y-20*s]],col);poly([[x,y-40*s],[x-27*s,y+2],[x+27*s,y+2]],col)}
+function word(o,size,alpha,scale,blur,dy,col){
+  if(alpha<=0)return;ctx.save();ctx.globalAlpha=alpha;ctx.translate(o.x,o.y+dy);ctx.scale(scale,scale);
+  if(FILT&&blur>.3)ctx.filter='blur('+(blur*KS*dpr).toFixed(1)+'px)';
+  ctx.font='800 '+size+'px '+FD;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=col;ctx.fillText(o.w,0,0);ctx.restore()}
+function drawSay(e,t){
+  if(t<e.t0||t>e.tEnd)return;const q=clamp((t-(e.tEnd-.38))/.38),eq=ease(q);
+  e.pos.forEach((o,i)=>{const p=clamp((t-e.t0-i*.13)/.45);if(p<=0)return;
+    word(o,e.size,eout(p)*(1-eq),.72+.28*back(p),(1-p)*14+eq*16,(1-eout(p))*34-eq*60,'#fff')});
+}
+function drawCount(e,t){
+  if(t<e.t0||t>e.tEnd)return;const p=clamp((t-e.t0)/e.len),v=Math.round(lerp(e.a,e.b,cnt(p))),q=clamp((t-(e.tEnd-.4))/.4),eq=ease(q);
+  const speed=p<1?Math.abs(e.b-e.a)*2.2*Math.pow(1-p,1.2)/e.len:0,bump=p>=1?1+.07*Math.exp(-(t-e.t0-e.len)*7):1;
+  const s=String(Math.round(v));let z=560;mx.font='800 560px '+FD;const w=mx.measureText(s).width;if(w>980)z*=980/w;
+  word({w:s,x:540,y:820},z,clamp((t-e.t0)/.25)*(1-eq)*.96,bump*(1-eq*.1),Math.min(9,speed*.16)+eq*18,-eq*80,'#fff');
+}
+function draw(){
+  if(!TL)return;const t=T,P=palAt(t),sun=sunAt(t),Z=camAt(t)*.08+.012*Math.sin(t*.35);camX=26*Math.sin(t*.22);
+  ctx.setTransform(KS*dpr,0,0,KS*dpr,0,0);ctx.filter='none';ctx.globalAlpha=1;
+  const g=ctx.createLinearGradient(0,0,0,1500);g.addColorStop(0,css(P.top));g.addColorStop(1,css(P.bot));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(P.stars>.02)layer(.05,()=>{for(const s of stars){ctx.globalAlpha=P.stars*(.45+.55*Math.sin(t*2.2+s.p));ctx.fillStyle='#fff';ctx.fillRect(s.x,s.y,s.r,s.r)}ctx.globalAlpha=1},Z);
+  if(P.moon>.02)layer(.08,()=>{ctx.globalAlpha=P.moon;const mg=ctx.createRadialGradient(850,300,30,850,300,190);mg.addColorStop(0,'rgba(220,232,255,.35)');mg.addColorStop(1,'rgba(220,232,255,0)');ctx.fillStyle=mg;ctx.fillRect(650,100,400,400);
+    ctx.fillStyle='#e8eefc';ctx.beginPath();ctx.arc(850,300,46,0,Math.PI*2);ctx.fill();ctx.fillStyle=css(P.top);ctx.beginPath();ctx.arc(872,288,40,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1},Z);
+  if(sun>.001)layer(.1,()=>{const sy=lerp(1380,250,sun),sx=lerp(300,230,sun);const sg=ctx.createRadialGradient(sx,sy,40,sx,sy,330);sg.addColorStop(0,css(P.sun,.55));sg.addColorStop(1,css(P.sun,0));ctx.fillStyle=sg;ctx.fillRect(sx-340,sy-340,680,680);
+    ctx.fillStyle=css(P.sun);ctx.beginPath();ctx.arc(sx,sy,78,0,Math.PI*2);ctx.fill()},Z);
+  layer(.2,()=>{const cc=css(mixC(P.cloud,WHITE,.15),.92);clouds.forEach(c=>cloud(c,cc,t))},Z);
+  layer(.25,()=>{for(const e of TL.texts)if(e.k==='count')drawCount(e,t)},Z);
+  layer(.35,()=>far.forEach(pk=>peak(pk,css(P.farS),css(P.farL),css(mixC(P.snow,P.farL,.12)),css(P.snowS))),Z);
+  layer(.5,()=>near.forEach(pk=>peak(pk,css(P.nearS),css(P.nearL),css(P.snow),css(P.snowS))),Z);
+  layer(.62,()=>{const pts=[];for(let x=-260;x<=1340;x+=20)pts.push([x,hillFY(x)]);poly([...pts,[1340,1920],[-260,1920]],css(P.hillF));
+    const mg=ctx.createLinearGradient(0,1330,0,1480);mg.addColorStop(0,css(mixC(P.bot,WHITE,.25),0));mg.addColorStop(.6,css(mixC(P.bot,WHITE,.25),.28));mg.addColorStop(1,css(mixC(P.bot,WHITE,.25),0));ctx.fillStyle=mg;ctx.fillRect(-260,1330,1600,150);
+    trees.forEach(tr=>{if(tr.f)pine(tr.x,hillFY(tr.x)+6,tr.s*.8,css(mixC(P.tree,P.hillF,.4)))})},Z);
+  layer(.8,()=>{const pts=[];for(let x=-260;x<=1340;x+=20)pts.push([x,hillY(x)]);poly([...pts,[1340,1920],[-260,1920]],css(P.hill));trees.forEach(tr=>{if(!tr.f)pine(tr.x,hillY(tr.x)+8,tr.s,css(P.tree))})},Z);
+  layer(1,()=>city(P,t),Z);
+  for(const e of TL.texts){if(e.k==='say')drawSay(e,t);else if(e.lab)drawSay(e.lab,t)}
+  ui();
+}
+function city(P,t){
+  const C=css(P.city),G=1920-150;
+  blds.forEach(b=>{poly([[b.x,G],[b.x,G-b.h],[b.x+b.w,G-b.h],[b.x+b.w,G]],C);if(b.r==='peak')poly([[b.x-10,G-b.h+2],[b.x+b.w/2,G-b.h-46],[b.x+b.w+10,G-b.h+2]],C)});
+  // pagoda
+  const px=120;poly([[px-56,G],[px-56,G-120],[px+56,G-120],[px+56,G]],C);
+  [[0,150,G-120],[1,118,G-205],[2,86,G-285]].forEach(([i,w,y])=>{poly([[px-w,y+8],[px-w*.55,y-42],[px+w*.55,y-42],[px+w,y+8],[px+w*.7,y],[px-w*.7,y]],C);if(i<2)poly([[px-w*.42,y-42],[px-w*.42,y-80],[px+w*.42,y-80],[px+w*.42,y-42]],C)});
+  poly([[px-4,G-327],[px,G-380],[px+4,G-327]],C);
+  // stupa
+  const sx=930,sb=G;ctx.fillStyle=C;ctx.beginPath();ctx.arc(sx,sb,150,Math.PI,0);ctx.fill();
+  poly([[sx-150,sb],[sx-150,sb+10],[sx+150,sb+10],[sx+150,sb]],C);poly([[sx-36,sb-150],[sx-36,sb-205],[sx+36,sb-205],[sx+36,sb-150]],C);
+  poly([[sx-30,sb-205],[sx,sb-340],[sx+30,sb-205]],C);poly([[sx-3,sb-340],[sx,sb-372],[sx+3,sb-340]],C);
+  // ground
+  ctx.fillStyle=C;ctx.fillRect(-300,G-2,1700,400);
+  // prayer flags
+  const fc=['#2f6fd6','#f2f2f2','#d64b3f','#3aa45a','#f2c94c'].map(h=>css(mixC(hex(h),P.city,.35)));
+  [[sx,sb-330,1200,sb-150],[sx,sb-330,700,sb-60]].forEach(([x1,y1,x2,y2],li)=>{ctx.strokeStyle=css(mixC(P.city,WHITE,.25),.6);ctx.lineWidth=2;ctx.beginPath();const sag=70;
+    for(let i=0;i<=24;i++){const u=i/24,x=lerp(x1,x2,u),y=lerp(y1,y2,u)+sag*4*u*(1-u);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();
+    for(let i=1;i<14;i++){const u=i/14,x=lerp(x1,x2,u),y=lerp(y1,y2,u)+sag*4*u*(1-u),wv=Math.sin(t*3+i*.8+li)*5;ctx.fillStyle=fc[i%5];poly([[x-9,y],[x+9,y],[x+9+wv,y+24],[x-9+wv,y+24]],ctx.fillStyle)}});
+  // windows
+  const off=css(mixC(P.city,WHITE,.08));
+  for(const w of wins){const on=winAt(w,t)*P.win;
+    ctx.fillStyle=off;ctx.fillRect(w.x,w.y,w.w,w.h);
+    if(on>.01){ctx.fillStyle=css(GOLD,.16*on);ctx.fillRect(w.x-8,w.y-8,w.w+16,w.h+16);ctx.fillStyle=css(mixC(GOLD,[255,244,214],w.f*.6),on);ctx.fillRect(w.x,w.y,w.w,w.h)}}
+}
+
+// ---------- sound ----------
+let AC=null,master=null,NB=null,drone=null,muted=false;
+function audio(){if(AC)return AC;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.85;master.connect(AC.destination);
+  NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){AC=null}return AC}
+function env(g,t,a,peak,dec){g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
+function osc(type,f1,f2,dur,peak,t,dest=master){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f1,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);env(g,t,.006,peak,dur);o.connect(g).connect(dest);o.start(t);o.stop(t+dur+.05)}
+function noise(dur,ftype,f1,f2,q,peak,t,att=.01){const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=NB;s.loop=true;f.type=ftype;f.Q.value=q;f.frequency.setValueAtTime(f1,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+dur);env(g,t,att,peak,dur);s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+dur+att+.05)}
+const SFX={
+  pop:(p)=>{const t=AC.currentTime;osc('sine',520*p,240*p,.11,.22,t);noise(.04,'highpass',3000,0,.7,.05,t)},
+  whoosh:()=>{noise(.55,'bandpass',300,2600,1.1,.09,AC.currentTime,.2)},
+  swell:(p)=>{noise(1.4,'bandpass',180,1400,.9,.07*(p||1),AC.currentTime,.7)},
+  tick:(p)=>{const t=AC.currentTime;osc('triangle',780*p,0,.05,.16,t);osc('sine',1560*p,0,.03,.05,t)},
+  thump:()=>{const t=AC.currentTime;osc('sine',150,42,.45,.55,t);noise(.25,'lowpass',500,120,.7,.18,t)},
+  click:(p)=>{const t=AC.currentTime;noise(.025,'highpass',2200*p,0,.7,.1,t);osc('square',2600*p,0,.012,.03,t)},
+  thunk:()=>{const t=AC.currentTime;osc('sine',90,50,.3,.35,t)},
+  buzz:(d)=>{const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();o.type='sawtooth';o.frequency.value=100;f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(0,t);
+    for(let i=0;i<28;i++)g.gain.setValueAtTime(Math.random()<.5?.05:0,t+i*d/28);g.gain.setValueAtTime(0,t+d);o.connect(f).connect(g).connect(master);o.start(t);o.stop(t+d+.05)},
+  chime:(p)=>{const t=AC.currentTime;[[1,.1],[1.5,.07],[2,.05],[3,.025]].forEach(([m,a],i)=>osc('sine',660*p*m,0,1.8,a,t+i*.05))},
+  drone:(m)=>setDrone(m)
+};
+const CH={night:[110,164.8,220],dawn:[123.5,185,246.9],dusk:[98,146.8,196],day:[130.8,196,261.6],sunset:[116.5,174.6,233.1]};
+function setDrone(m){if(!AC)return;const f=CH[m]||CH.night;if(!drone){const g=AC.createGain(),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=700;g.gain.value=0;lp.connect(g).connect(master);
+  drone={g,os:f.map((fr,i)=>{const o=AC.createOscillator();o.type=i?'sine':'triangle';o.frequency.value=fr;o.connect(lp);o.start();return o})}}
+  drone.os.forEach((o,i)=>o.frequency.setTargetAtTime(f[i],AC.currentTime,.6))}
+function droneOn(on){if(!AC)return;if(!drone)setDrone(TL?TL.start:'night');drone.g.gain.setTargetAtTime(on&&!muted?.045:0,AC.currentTime,.4)}
+function fire(a,b){if(!AC||muted||!TL)return;const list=TL.cues.filter(c=>c.t>a&&c.t<=b);list.slice(-8).forEach(c=>{try{SFX[c.k]&&SFX[c.k](c.p)}catch(e){}})}
+
+// ---------- controls ----------
+const PLAY='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>',PAUSE='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
+const SON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',SOFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+let li='',lm='',lt='';
+function ui(){$('sc').value=TL&&TL.TOT?Math.round(T/TL.TOT*1000):0;const a=playing?PAUSE:PLAY;if(a!==li){$('play').innerHTML=a;li=a}const m=muted?SOFF:SON;if(m!==lm){$('mute').innerHTML=m;lm=m}
+  const s=TL?T.toFixed(1)+' / '+TL.TOT.toFixed(1)+' s':'';if(s!==lt){$('time').textContent=s;lt=s}}
+function play(on){if(!TL)return;if(on){audio();if(AC&&AC.state==='suspended')AC.resume();if(T>=TL.TOT-.01)T=0;$('big').hidden=true}playing=on;droneOn(on);if(on&&AC){let m=TL.start;for(const e of TL.moods)if(e.t0<=T)m=e.m;setDrone(m)}draw()}
+$('play').onclick=()=>play(!playing);
+$('big').onclick=e=>{e.stopPropagation();T=0;play(true)};
+$('stage').onclick=()=>play(!playing);
+$('restart').onclick=()=>{T=0;play(true)};
+$('mute').onclick=()=>{muted=!muted;droneOn(playing);ui()};
+$('sc').oninput=e=>{if(!TL)return;T=e.target.value/1000*TL.TOT;if(playing)play(false);draw()};
+document.addEventListener('keydown',e=>{if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;if(e.key===' '||e.key==='k'){e.preventDefault();play(!playing)}});
+let deb=0;ta.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(()=>{compile();T=0;if(AC)play(true);else draw()},450)});
+let last=performance.now();
+function tick(ts){const dt=Math.min(.05,(ts-last)/1000);last=ts;if(playing&&TL){const a=T;T=Math.min(TL.TOT,T+dt);fire(a,T);if(T>=TL.TOT)play(false);else draw()}requestAnimationFrame(tick)}
+function size(){dpr=Math.min(2,window.devicePixelRatio||1);const w=cv.clientWidth;KS=w/W;cv.width=Math.round(w*dpr);cv.height=Math.round(cv.clientHeight*dpr);draw()}
+new ResizeObserver(size).observe(cv);
+
+// ---------- AI writing ----------
+let smp=null,busy=null;const st=m=>{$('st').textContent=m};
+const clean=s=>s.split('\n').filter(l=>!/^\s*```/.test(l)).join('\n').trim();
+(async()=>{try{smp=window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){smp=null}if(smp)$('ai').hidden=false;else $('ainote').hidden=false})();
+function setBusy(m){$('gen').textContent=m==='new'?'Stop':'Write new';$('edit').textContent=m==='edit'?'Stop':'Edit current';$('gen').disabled=m==='edit';$('edit').disabled=m==='new'}
+async function ask(mode){
+  if(busy){busy.abort();return}const q=$('pr').value.trim();if(!q){st('Type a story idea or a change first.');$('pr').focus();return}
+  const prev=ta.value,input=SPEC+(mode==='edit'?'\n\nCurrent script:\n'+prev+'\n\nRevise it as asked and output the whole revised script. Request: '+q:'\n\nExample script:\n'+SAMPLE+'\n\nNow write a new script for: '+q);
+  busy=new AbortController();setBusy(mode);st('Writing…');play(false);
+  try{const r=await smp(input,{signal:busy.signal,modelTier:'default',cache:false,onText:({text})=>{if(text&&!(text.startsWith('Thinking')&&text.length<14)){ta.value=clean(text);$('tok').textContent=Math.ceil(ta.value.length/4)}}});
+    ta.value=clean(r.text);compile();T=0;play(true);st(r.truncated?'The answer was cut short, so the story may be incomplete.':'Done. Change any line to re-cut it.')}
+  catch(e){if(busy&&busy.signal.aborted)st('Stopped.');else if(e&&e.code==='not_granted'){$('ai').hidden=true;$('ainote').hidden=false}else if(e&&e.code==='rate_limited')st('Too many requests right now. Try again in a minute.');else st('That didn’t work: '+((e&&e.message)||'unknown error'));if(!ta.value.trim())ta.value=prev;compile()}
+  busy=null;setBusy(null);draw();
+}
+$('gen').onclick=()=>ask('new');$('edit').onclick=()=>ask('edit');
+
+// ---------- boot ----------
+const fontsReady=Promise.race([Promise.all(['800 100px Poppins','600 20px Poppins'].map(f=>document.fonts.load(f))).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({dsl:ta.value,pr:$('pr').value}));
+function start(d){d=d||{};ta.value=typeof d.dsl==='string'?d.dsl:SAMPLE;$('pr').value=typeof d.pr==='string'?d.pr:'';
+  fontsReady.then(()=>{compile();T=Math.min(TL.TOT,2.2);draw()})}
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
+requestAnimationFrame(tick);
+window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL}};
+}
+</script>
+</body>
+</html>

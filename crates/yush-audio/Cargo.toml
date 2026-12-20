@@ -1,0 +1,12 @@
+[package]
+name = "yush-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SFX synthesis and mood drone; offline mix to WAV."
+
+[lints]
+workspace = true
+
+[dependencies]

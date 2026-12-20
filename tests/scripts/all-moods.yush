@@ -1,0 +1,21 @@
+// every mood in turn; capitalised commands; blank lines and comments
+
+MOOD night
+lights on
+Say "Night falls."
+
+mood dawn
+sun rise
+lights flicker
+mood day
+camera push
+count 7 "days"
+
+// back toward evening
+mood sunset
+sun set
+camera pull
+mood dusk
+lights off
+wait 2
+say "Then again."

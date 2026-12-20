@@ -1,0 +1,148 @@
+// Captures golden frames and compiled timelines from the browser prototype.
+//
+//   node capture.mjs            write tests/golden/prototype/**
+//   node capture.mjs --verify   re-capture in memory and fail if anything differs
+//
+// Uses the system Chromium (set CHROMIUM=/path/to/chrome to override).
+// Runs fully offline: the prototype's Google Fonts request is answered with the
+// bundled Poppins files in assets/fonts/, and every other network request is
+// blocked, so the output depends only on files in this repo.
+
+import { chromium } from 'playwright-core';
+import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { join, dirname, basename } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PROTOTYPE = join(ROOT, 'reference', 'yush-prototype.html');
+const SCRIPTS = join(ROOT, 'tests', 'scripts');
+const FONTS = join(ROOT, 'assets', 'fonts');
+const OUT = join(ROOT, 'tests', 'golden', 'prototype');
+const W = 1080, H = 1920;
+// Frames per script: t = 0 plus 8 evenly spaced times up to the end.
+const SAMPLES = 8;
+const VERIFY = process.argv.includes('--verify');
+
+const FONT_CSS = `
+@font-face{font-family:Poppins;font-weight:600;src:url(https://yush.local/fonts/Poppins-SemiBold.ttf) format('truetype')}
+@font-face{font-family:Poppins;font-weight:800;src:url(https://yush.local/fonts/Poppins-ExtraBold.ttf) format('truetype')}`;
+
+function timesFor(duration) {
+  const ts = [0];
+  for (let k = 1; k <= SAMPLES; k++) ts.push(Math.round((duration * k / SAMPLES) * 1000) / 1000);
+  return ts;
+}
+const frameName = t => `t${t.toFixed(3).padStart(6, '0')}.png`;
+
+async function openPrototype(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 2300 }, deviceScaleFactor: 1 });
+  await ctx.route('**/*', async route => {
+    const url = route.request().url();
+    if (url.startsWith('file://')) return route.continue();
+    if (url.startsWith('https://fonts.googleapis.com/css2')) {
+      return route.fulfill({ contentType: 'text/css', body: FONT_CSS });
+    }
+    const m = url.match(/^https:\/\/yush\.local\/fonts\/([\w-]+\.ttf)$/);
+    if (m) return route.fulfill({ contentType: 'font/ttf', body: await readFile(join(FONTS, m[1])) });
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto(pathToFileURL(PROTOTYPE).href);
+  // Make the stage exactly 1080 CSS px wide so the canvas is 1080x1920 at scale 1.
+  await page.addStyleTag({ content: '.col{width:1080px!important;max-width:none!important}.app{max-width:none!important;display:block!important}' });
+  await page.waitForFunction(() => window.__yush && window.__yush.TL, null, { timeout: 10000 });
+  await page.waitForFunction(([w, h]) => {
+    const c = document.getElementById('cv');
+    return c.width === w && c.height === h;
+  }, [W, H], { timeout: 10000 });
+  const fontsOk = await page.evaluate(async () => {
+    await document.fonts.load('800 100px Poppins');
+    return document.fonts.check('800 100px Poppins');
+  });
+  if (!fontsOk) throw new Error('Poppins 800 did not load; check assets/fonts/');
+  if (errors.length) throw new Error('prototype page errors:\n' + errors.join('\n'));
+  return { page, ctx };
+}
+
+async function captureScript(page, name, src) {
+  const duration = await page.evaluate(s => { window.__yush.load(s); return window.__yush.TL.TOT; }, src);
+  const timeline = await page.evaluate(() => JSON.stringify(window.__yush.TL, null, 1));
+  const times = timesFor(duration);
+  const frames = [];
+  for (const t of times) {
+    const dataUrl = await page.evaluate(t => {
+      window.__yush.seek(t);
+      return document.getElementById('cv').toDataURL('image/png');
+    }, t);
+    frames.push({ t, file: `${name}/${frameName(t)}`, png: Buffer.from(dataUrl.split(',')[1], 'base64') });
+  }
+  return { name, duration, timeline, frames };
+}
+
+async function main() {
+  const executablePath = process.env.CHROMIUM || '/usr/bin/chromium';
+  if (!existsSync(executablePath)) throw new Error(`Chromium not found at ${executablePath}; set CHROMIUM=/path/to/chrome`);
+  const browser = await chromium.launch({
+    executablePath,
+    args: ['--disable-gpu', '--font-render-hinting=none', '--force-color-profile=srgb', '--disable-lcd-text'],
+  });
+  const version = browser.version();
+  const scripts = (await readdir(SCRIPTS)).filter(f => f.endsWith('.yush')).sort();
+  if (!scripts.length) throw new Error(`no .yush files in ${SCRIPTS}`);
+
+  const results = [];
+  try {
+    const { page } = await openPrototype(browser);
+    for (const f of scripts) {
+      const name = basename(f, '.yush');
+      results.push(await captureScript(page, name, await readFile(join(SCRIPTS, f), 'utf8')));
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const manifest = {
+    note: 'Generated by tools/golden/capture.mjs from reference/yush-prototype.html. Do not edit by hand.',
+    canvas: [W, H],
+    chromium: version,
+    scripts: results.map(r => ({
+      name: r.name,
+      script: `tests/scripts/${r.name}.yush`,
+      duration: r.duration,
+      timeline: `${r.name}/timeline.json`,
+      frames: r.frames.map(f => ({ t: f.t, file: f.file })),
+    })),
+  };
+  const files = new Map([['manifest.json', JSON.stringify(manifest, null, 2) + '\n']]);
+  for (const r of results) {
+    files.set(`${r.name}/timeline.json`, r.timeline + '\n');
+    for (const f of r.frames) files.set(f.file, f.png);
+  }
+
+  if (VERIFY) {
+    const diffs = [];
+    for (const [rel, data] of files) {
+      if (rel === 'manifest.json') continue; // chromium version may differ between machines
+      const p = join(OUT, rel);
+      if (!existsSync(p)) { diffs.push(`missing ${rel}`); continue; }
+      if (!Buffer.from(data).equals(await readFile(p))) diffs.push(`differs ${rel}`);
+    }
+    if (diffs.length) { console.error(diffs.join('\n')); process.exit(1); }
+    console.log(`verified ${files.size - 1} files: identical`);
+    return;
+  }
+
+  await rm(OUT, { recursive: true, force: true });
+  for (const [rel, data] of files) {
+    const p = join(OUT, rel);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, data);
+  }
+  for (const r of results) console.log(`${r.name}: ${r.duration.toFixed(3)} s, ${r.frames.length} frames`);
+  console.log(`wrote ${files.size} files to ${OUT}`);
+}
+
+main().catch(e => { console.error(e.message || e); process.exit(1); });

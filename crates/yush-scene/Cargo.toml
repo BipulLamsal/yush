@@ -1,0 +1,12 @@
+[package]
+name = "yush-scene"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "World packs, colour roles, palettes, layout and time-dependent scene state."
+
+[lints]
+workspace = true
+
+[dependencies]

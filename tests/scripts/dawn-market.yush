@@ -1,0 +1,10 @@
+// dawn mood, sun rise, count with only a target, lights off, camera push
+mood dawn
+say "Before the city wakes,"
+lights on
+sun rise
+count 300 "stalls"
+lights off
+camera push
+mood day
+say "the market opens."

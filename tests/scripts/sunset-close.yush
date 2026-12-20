@@ -1,0 +1,11 @@
+// sunset mood, sun set, camera pull, count from a non-zero start with commas
+mood day
+sun rise
+say "One long day"
+mood sunset
+sun set
+count 12 1,000 "visitors"
+camera pull
+wait 1.5
+lights on
+say "and the lights come home."

@@ -1,0 +1,13 @@
+{
+  "name": "yush-golden-capture",
+  "private": true,
+  "type": "module",
+  "description": "Captures golden frames and timelines from reference/yush-prototype.html",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "verify": "node capture.mjs --verify"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

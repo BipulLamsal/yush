@@ -1,0 +1,12 @@
+[package]
+name = "yush-timeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Compiles a Yush script AST into timed events, text blocks and audio cues."
+
+[lints]
+workspace = true
+
+[dependencies]

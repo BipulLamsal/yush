@@ -1,0 +1,19 @@
+[package]
+name = "yush-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The yush command line: check, timeline, frame, render."
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[[bin]]
+name = "yush"
+path = "src/main.rs"
+
+[dev-dependencies]
+serde_json = "1.0.157"
