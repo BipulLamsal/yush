@@ -33,8 +33,8 @@ Audio cues → yush-audio (offline mix to WAV, or live in browser)
 
 ## Core rules
 - **Pure time function.** Every visual property is computed from `t` and the compiled timeline. The prototype does this (`palAt(t)`, `sunAt(t)`, `winAt(w,t)`); keep that design.
-- **Mood blending is sequential.** Start from the first mood; for each mood event with `t0 <= t`, blend toward it by `ease((t - t0) / len)`. This makes overlapping changes behave.
-- **Layers and parallax.** Each layer has a depth factor (sky 0, stars .05, sun .1, clouds .2, big number .25, far peaks .35, near peaks .5, far hills .62, near hills .8, city 1, text 0 = fixed to screen). Camera drift and push scale/offset layers by their factor.
+- **Mood blending is sequential.** Start from the first mood; for each mood event with `t0 <= t`, blend toward it by `ease((t - t0) / len)`. This makes overlapping changes behave. Colours blend in OKLCh (short hue arc); the `ink` role flips over the middle 20% of a blend.
+- **Layers and parallax.** Each layer has a depth factor (sky 0, stars .05, sun/moon .1, clouds .2, big number .25, far .35, mid .5, near .65–.8, front 1, foreground 1.15–1.3, text 0 = fixed to screen; each world lists its own layers). Camera drift and push scale/offset layers by their factor.
 - **Canvas space.** Logical canvas 1080×1920 (9:16). Other aspect ratios come later via layout rules, not by stretching.
 - **Seeded randomness.** Scene generation and window/flicker patterns use a seed (from the script or a hash of it) so the same script always renders the same video.
 - **Draw list as the render boundary.** Scene produces a list of primitives (fill path, gradient rect, text run, blur group). The renderer knows nothing about moods or stories. This keeps renderers swappable (wgpu now, others later) and makes golden tests easy.

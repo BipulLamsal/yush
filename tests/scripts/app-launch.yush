@@ -1,0 +1,11 @@
+// App launch
+world studio
+mood day
+say "Paying rent"
+say "shouldn't take a queue."
+camera push
+count 0 30 "seconds"
+mood sunset
+lights on
+say "Ghar Pay."
+say "Out now on Android."

@@ -29,10 +29,10 @@ Work one phase at a time. Each phase ends with its acceptance checks passing and
 
 ---
 
-## Phase 2 — Renderer spike, then valley scene (3–5 days)
-**Goal:** render the Himalayan valley at any `t` headlessly with wgpu.
+## Phase 2 — Renderer spike, then the four worlds (4–6 days)
+**Goal:** render every world at any `t` headlessly with wgpu.
 1. **Spike (time-boxed, 1 day):** render 10 filled paths + a gradient + a radial glow headless to PNG with (a) `vello` and (b) `lyon` + a simple wgpu pipeline. Compare quality (anti-aliasing), speed for 1080×1920, wasm support. Write the decision.
-2. `yush-scene`: palettes and colour roles, mood blending, layers with parallax, procedural valley (peaks with snow caps, hills, pines, mist band, city with pagoda, buildings, stupa, prayer flags, windows), sun, moon, stars, clouds. Port geometry from the prototype; keep the seeded RNG.
+2. `yush-scene`: palettes and colour roles, mood blending, layers with parallax, paper-band sky, cut-paper edges, layer shadows and grain, and the four worlds from the prototype (valley, city, lake, studio) with sun, moon, stars, clouds and lights. Port geometry from the prototype; keep the seeded RNG.
 3. `yush-render`: draw list → GPU → PNG. `yush-cli frame`.
 
 **Done when:** frames for every test script match prototype goldens with a perceptual diff under an agreed threshold (start with SSIM ≥ 0.92; text excluded until Phase 3), and one frame renders in < 50 ms on a laptop GPU.
@@ -41,10 +41,9 @@ Work one phase at a time. Each phase ends with its acceptance checks passing and
 
 ## Phase 3 — Kinetic type (2–4 days)
 **Goal:** text that looks and moves like the prototype.
-- Font loading (Poppins 800 for display; bundle the font files with licence).
-- `say` word layout (wrap at 980 px, centred, shrink-to-fit), word pop animation, exit lift.
-- Big `count` number behind mountains with speed-based motion blur and landing bump; label in front.
-- Blur as a group post pass.
+- Font loading: Anek Latin ExtraBold at five widths plus SemiBold (`assets/fonts/`, OFL; built by `tools/fonts/build.py`). The engine may use the variable font directly.
+- `say` layout (left-aligned, wrap at 920 px, shrink to fit width and height), masked rise with width stretch, two-layer paper letters, exit lift.
+- `count` odometer with per-column roll, smear at speed, landing bump; label in front.
 
 **Done when:** golden comparisons pass with text included; no visible shimmer when scrubbing frame by frame.
 
@@ -81,7 +80,7 @@ Work one phase at a time. Each phase ends with its acceptance checks passing and
 ## Phase 7 — Asset system (1–2 weeks)
 **Goal:** worlds and props as data, not code. See `docs/ASSETS.md`.
 - Pack format (`pack.json`, generators, role-coloured SVG props via `usvg`).
-- Port the valley into `packs/himalaya/`; build a second pack (e.g. city at night or coast) to prove generality.
+- Move the four prototype worlds into packs (`packs/valley/`, `packs/city/`, `packs/lake/`, `packs/studio/`) with no world-specific engine code.
 - New commands: `world`, `prop` (log in DECISIONS).
 
 **Done when:** the same script renders in two different worlds with no engine code changes.

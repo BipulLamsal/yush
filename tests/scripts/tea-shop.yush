@@ -1,0 +1,12 @@
+// Tea shop opening
+world city
+mood dawn
+say "Before the first shutter rolls up in Thamel,"
+lights on
+say "the kettle is already on."
+sun rise
+mood day
+count 0 120 "cups by noon"
+camera push
+say "Chiya Ghar."
+say "Open from six."

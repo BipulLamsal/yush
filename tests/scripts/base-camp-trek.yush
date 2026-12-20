@@ -1,0 +1,17 @@
+// Trek to base camp
+world valley
+mood day
+say "Day one, Lukla."
+sun rise
+camera push
+count 2,860 5,364 "metres"
+mood sunset
+sun set
+say "Thin air. Slow steps."
+mood dusk
+camera pull
+lights on
+wait 1
+lights off
+mood night
+say "Base camp. Lights out."

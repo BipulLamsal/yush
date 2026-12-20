@@ -1,5 +1,4 @@
-//! The `yush` command line. Commands arrive phase by phase (see `docs/PHASES.md`):
-//! `check` and `timeline` in Phase 1, `frame` in Phase 2, `render` in Phase 4.
+//! The `yush` command line: `check`, `timeline`, `frame`, `render`.
 
 use std::process::ExitCode;
 

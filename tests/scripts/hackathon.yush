@@ -1,0 +1,15 @@
+// Hackathon teaser
+world valley
+mood night
+say "Once a year,"
+say "this valley stays up all night."
+lights on
+wait 0.6
+lights flicker
+mood dusk
+count 0 48 "hours"
+sun rise
+mood day
+camera push
+say "to build what"
+say "Nepal needs next."

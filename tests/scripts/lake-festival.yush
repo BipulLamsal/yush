@@ -1,0 +1,13 @@
+// Lake festival
+world lake
+mood sunset
+say "Phewa Lake, December."
+sun set
+mood dusk
+say "Three nights of music"
+lights on
+count 40 "artists"
+mood night
+camera push
+lights flicker
+say "on the water's edge."

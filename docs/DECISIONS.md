@@ -13,13 +13,26 @@ Consequences / follow-ups: …
 
 ---
 
-## 2026-12-20 — Phase 0: workspace, test scripts, prototype goldens
+## 2026-12-20 — Cut-paper redesign of the prototype; `world` command
+Decision:
+- The reference look is now cut paper: paper-band skies, wobbly cut edges (seeded noise), soft layer shadows, fibre grain, spot-ink palettes per mood. Replaces the flat-vector valley.
+- Four worlds: `valley` (Himalayan town), `city` (Kathmandu rooftops: water tanks, wires, birds, string lights), `lake` (Pokhara: reflections, boats), `studio` (abstract shapes for products). Selected with a new command, `world <name>`: optional, first line, once, default `valley`. It was already reserved in the spec; the `seed N` option stays reserved.
+- Display type is Anek Latin (Ek Type, OFL) instead of Poppins. Canvas 2D can't set variable axes, so `tools/fonts/build.py` cuts ExtraBold at widths 75–100 (5 steps) plus SemiBold, subset to Latin; the prototype loads them from `reference/fonts.js`. Words stretch from condensed to normal as they land. The Devanagari sibling (Anek Devanagari) is the path to Nepali and Hindi.
+- Say text is left-aligned, larger, masked per line, and drawn as two paper layers (a contrasting back layer under the ink) so it stays legible on any world and mood. Layout shrinks to fit height as well as width, which fixes the old overflow.
+- Count is an odometer: per-column roll with carries, not a blurred integer.
+- Timing rules and audio cues are unchanged, so timelines keep the same shape (plus a `world` field).
+- Test scripts are five real stories, one or more per world, which together still cover every command and argument.
+Why: the first prototype looked like a generic flat explainer template, had one scene, and its type ignored the scene. Cut paper gives one distinctive, ownable look that suits local, handmade stories, and it renders deterministically.
+Alternatives considered: type-first graphic poster style; polished faux-3D explainer style.
+Consequences / follow-ups: the renderer needs layer drop shadows (blur) and a grain overlay, and both should be weighed in the vello vs lyon spike. Moods blend in OKLCh (lightness and chroma lerp, hue takes the short arc) so complementary moods don't pass through grey; `ink` flips across the middle 20% of a blend so type stays readable.
+
+## 2026-12-20 — Workspace, test scripts, prototype goldens
 Decision:
 - Cargo workspace on stable Rust (pinned by `rust-toolchain.toml`), edition 2024. Crates are empty stubs with no inter-crate links yet; each phase adds the dependencies it uses (cargo warns on unused ones). The intended graph stays in `ARCHITECTURE.md`.
-- Golden capture: `tools/golden/capture.mjs` (playwright-core + system Chromium, no browser download). It forces the prototype canvas to 1080×1920 at scale 1 with injected CSS, so the prototype file is unchanged. It runs offline: the Google Fonts request is answered with bundled `assets/fonts/Poppins-{SemiBold,ExtraBold}.ttf` (OFL, licence alongside), and other network requests are blocked. Two runs give byte-identical PNGs (`node capture.mjs --verify`).
+- Golden capture: `tools/golden/capture.mjs` (playwright-core + system Chromium, no browser download). It forces the prototype canvas to 1080×1920 at scale 1 with injected CSS. It runs offline with the fonts bundled in the repo, and every network request is blocked. Two runs give byte-identical PNGs (`node capture.mjs --verify`).
 - Frames are taken at t = 0 and 8 evenly spaced times up to the script's duration (9 per script). Times and durations are listed in `tests/golden/prototype/manifest.json`.
-- The capture also saves `window.__yush.TL` per script as `timeline.json`, the reference for Phase 1's ±1 ms check.
-- `serde_json` is a dev-dependency of `yush-cli` (fixture test). Phase 1 will need it for `yush timeline` output anyway.
+- The capture also saves `window.__yush.TL` per script as `timeline.json`, the reference for the Rust timeline ±1 ms check.
+- `serde_json` is a dev-dependency of `yush-cli` (fixture test). `yush timeline` will need it anyway.
 Why: goldens must depend only on files in the repo, not the network or the machine's fonts.
 Consequences / follow-ups: Goldens come from one Chromium build (version recorded in the manifest). Re-capturing on a different Chromium may change anti-aliasing slightly; Rust comparisons use SSIM, not exact bytes.
 
@@ -34,8 +47,6 @@ Decision: projects are stored as `.yush` scripts; UI and AI edits both modify th
 Why: editability, tiny AI output, and research showing unfamiliar programming-like formats increase model reasoning cost.
 
 ## Open questions
-- Text height overflow: the prototype's shrink-to-fit checks line width only, so a long `say` (see `tests/scripts/long-text.yush`) wraps to 7 lines and runs off the top of the frame. Phase 3 should also shrink to fit a maximum block height. Phase 1 should consider a validation warning or error for very long `say` text. The goldens keep the prototype's current behaviour.
-- Spec vs prototype: the prototype accepts `wait` with no number (defaults to 1) and reports problems as warnings. The spec says these are errors. Phase 1 follows the spec. Timeline goldens are only generated from valid scripts, so they are unaffected.
+- Spec vs prototype: the prototype accepts `wait` with no number (defaults to 1) and reports problems as warnings. The spec says these are errors. The Rust parser follows the spec. Timeline goldens are only generated from valid scripts, so they are unaffected.
 - vello vs lyon (Phase 2 spike)
-- Licence for the display font if we move off Poppins (OFL)
 - Aspect ratios beyond 9:16: layout rules per pack?

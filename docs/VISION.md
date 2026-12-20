@@ -16,9 +16,10 @@ Split the work by what each side is good at:
 
 Example script (≈60 tokens) that produces an 18-second scored video:
 ```
+world valley
 mood night
 say "Once a year,"
-say "this valley stays awake."
+say "this valley stays up all night."
 lights on
 lights flicker
 mood dusk
@@ -31,7 +32,7 @@ say "Nepal needs next."
 ```
 
 ## The look we're aiming for
-Flat, layered vector motion graphics: parallax depth, whole-scene colour moods (night → dusk → day), big kinetic type that pops in with blur, numbers that count with motion blur, small living details (flags waving, windows flickering), and a sound for every event. "Butter smooth." See `reference/yush-prototype.html`.
+Cut paper in motion: every world is built from layered paper shapes with soft shadows, fibre grain and a few spot-ink colours per mood, so a mood change (night → dusk → day) re-inks the whole scene. Four worlds to start (Himalayan valley, Kathmandu rooftops, Pokhara lake, an abstract studio for products). Big left-aligned type rises from behind a paper edge and stretches from condensed to full width as it lands; numbers roll like an odometer; small living details (prayer flags, birds on wires, boats, windows) keep every frame alive; every beat has a sound. "Butter smooth." See `reference/yush-prototype.html`.
 
 ## What makes it defensible
 The architecture can be copied; these can't, quickly:

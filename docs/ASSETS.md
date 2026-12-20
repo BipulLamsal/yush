@@ -7,8 +7,8 @@ Three asset kinds, cheapest first:
 3. **Sound sets** — SFX per event type and mood beds. v0 is fully synthesized; recorded sets can be added per pack.
 
 ## Colour roles (never fixed colours)
-Assets reference roles; the active mood palette supplies colours. v0 roles (from the prototype):
-`top, bot` (sky gradient) · `farS, farL` (far peaks shadow/lit) · `nearS, nearL` · `snow, snowS` · `hillF, hill` · `tree` · `city` (silhouettes) · `cloud` · `sun` · plus scalars `stars, moon, win` (0–1 visibility/brightness).
+Assets reference roles; the active mood palette supplies colours (spot inks, 3–4 dominant per mood). v0 roles (from the prototype), shared by every world:
+`skyA, skyB` (sky paper bands, top to horizon) · `far, mid, near, front` (depth planes, back to front) · `snow` · `accent, accent2` (boats, shapes, the count numerals) · `light` (lit windows and bulbs) · `ink` (type) · `sun` · plus scalars `stars, moon, lit` (0–1 visibility/brightness). Derived tones (lit faces, shadows, water, the paper behind letters) are mixes of these, computed by the engine.
 Planned generic roles for props: `silhouette, lit, shadow, accent, glow, ink`.
 
 In SVG props, fills use `fill="role:lit"` style tokens (resolved at load), or a CSS class `r-lit`; the importer rejects literal colours unless the prop is marked `fixed_colors: true` (e.g. prayer flags, flags of countries) — those are still tinted toward the scene by a pack-level factor.

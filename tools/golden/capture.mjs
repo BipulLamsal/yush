@@ -4,9 +4,9 @@
 //   node capture.mjs --verify   re-capture in memory and fail if anything differs
 //
 // Uses the system Chromium (set CHROMIUM=/path/to/chrome to override).
-// Runs fully offline: the prototype's Google Fonts request is answered with the
-// bundled Poppins files in assets/fonts/, and every other network request is
-// blocked, so the output depends only on files in this repo.
+// Runs fully offline: fonts come from reference/fonts.js (built by
+// tools/fonts/build.py) and every network request is blocked, so the output
+// depends only on files in this repo.
 
 import { chromium } from 'playwright-core';
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
@@ -17,16 +17,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROTOTYPE = join(ROOT, 'reference', 'yush-prototype.html');
 const SCRIPTS = join(ROOT, 'tests', 'scripts');
-const FONTS = join(ROOT, 'assets', 'fonts');
 const OUT = join(ROOT, 'tests', 'golden', 'prototype');
 const W = 1080, H = 1920;
 // Frames per script: t = 0 plus 8 evenly spaced times up to the end.
 const SAMPLES = 8;
 const VERIFY = process.argv.includes('--verify');
-
-const FONT_CSS = `
-@font-face{font-family:Poppins;font-weight:600;src:url(https://yush.local/fonts/Poppins-SemiBold.ttf) format('truetype')}
-@font-face{font-family:Poppins;font-weight:800;src:url(https://yush.local/fonts/Poppins-ExtraBold.ttf) format('truetype')}`;
 
 function timesFor(duration) {
   const ts = [0];
@@ -40,11 +35,6 @@ async function openPrototype(browser) {
   await ctx.route('**/*', async route => {
     const url = route.request().url();
     if (url.startsWith('file://')) return route.continue();
-    if (url.startsWith('https://fonts.googleapis.com/css2')) {
-      return route.fulfill({ contentType: 'text/css', body: FONT_CSS });
-    }
-    const m = url.match(/^https:\/\/yush\.local\/fonts\/([\w-]+\.ttf)$/);
-    if (m) return route.fulfill({ contentType: 'font/ttf', body: await readFile(join(FONTS, m[1])) });
     return route.abort();
   });
   const page = await ctx.newPage();
@@ -53,16 +43,14 @@ async function openPrototype(browser) {
   await page.goto(pathToFileURL(PROTOTYPE).href);
   // Make the stage exactly 1080 CSS px wide so the canvas is 1080x1920 at scale 1.
   await page.addStyleTag({ content: '.col{width:1080px!important;max-width:none!important}.app{max-width:none!important;display:block!important}' });
-  await page.waitForFunction(() => window.__yush && window.__yush.TL, null, { timeout: 10000 });
+  await page.waitForFunction(() => window.__yush, null, { timeout: 10000 });
+  await page.evaluate(() => window.__yush.ready);
   await page.waitForFunction(([w, h]) => {
     const c = document.getElementById('cv');
     return c.width === w && c.height === h;
   }, [W, H], { timeout: 10000 });
-  const fontsOk = await page.evaluate(async () => {
-    await document.fonts.load('800 100px Poppins');
-    return document.fonts.check('800 100px Poppins');
-  });
-  if (!fontsOk) throw new Error('Poppins 800 did not load; check assets/fonts/');
+  const fontsOk = await page.evaluate(() => document.fonts.check('100px Anek100') && document.fonts.check('100px Anek75'));
+  if (!fontsOk) throw new Error('Anek fonts did not load; run tools/fonts/build.py to rebuild reference/fonts.js');
   if (errors.length) throw new Error('prototype page errors:\n' + errors.join('\n'));
   return { page, ctx };
 }
