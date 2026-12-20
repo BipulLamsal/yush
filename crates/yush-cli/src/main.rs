@@ -4,7 +4,9 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   yush check <story.yush>       validate a script; prints every error
-  yush timeline <story.yush>    print the compiled timeline as JSON";
+  yush timeline <story.yush>    print the compiled timeline as JSON
+  yush frame <story.yush> --t <seconds> -o <frame.png> [--width <px>] [--no-grain]
+                                render one frame (default 1080 wide, 9:16)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,11 +52,12 @@ fn run(args: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
-        "frame" | "render" => Err(format!(
-            "yush {cmd} isn't built yet. Available now: check, timeline."
-        )),
+        "frame" => frame(rest),
+        "render" => {
+            Err("yush render isn't built yet. Available now: check, timeline, frame.".into())
+        }
         other => Err(format!(
-            "unknown command \"{other}\". Commands: check, timeline.\n\n{USAGE}"
+            "unknown command \"{other}\". Commands: check, timeline, frame.\n\n{USAGE}"
         )),
     }
 }
@@ -81,4 +84,99 @@ fn load(cmd: &str, rest: &[String]) -> Result<(String, yush_script::Script), Str
             ))
         }
     }
+}
+
+struct FrameArgs {
+    script: String,
+    t: f64,
+    out: String,
+    width: u32,
+    grain: bool,
+}
+
+fn frame_args(rest: &[String]) -> Result<FrameArgs, String> {
+    const HOW: &str = "like: yush frame story.yush --t 8.6 -o frame.png";
+    let (mut script, mut t, mut out, mut width, mut grain) = (None, None, None, 1080u32, true);
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        let mut value = |name: &str| {
+            it.next()
+                .ok_or_else(|| format!("{name} needs a value, {HOW}."))
+        };
+        match a.as_str() {
+            "--t" => {
+                let v = value("--t")?;
+                let n: f64 = v
+                    .parse()
+                    .map_err(|_| format!("--t takes seconds as a number, not \"{v}\", {HOW}."))?;
+                if !n.is_finite() || n < 0.0 {
+                    return Err(format!("--t takes seconds from 0 up, not {v}."));
+                }
+                t = Some(n);
+            }
+            "-o" | "--out" => out = Some(value("-o")?.clone()),
+            "--width" => {
+                let v = value("--width")?;
+                width = v
+                    .parse()
+                    .ok()
+                    .filter(|w| (16..=4320).contains(w) && w % 2 == 0)
+                    .ok_or_else(|| {
+                        format!(
+                            "--width takes an even number of pixels from 16 to 4320, not \"{v}\"."
+                        )
+                    })?;
+            }
+            "--no-grain" => grain = false,
+            s if s.starts_with('-') => {
+                return Err(format!(
+                    "unknown option \"{s}\". Options: --t, -o, --width, --no-grain."
+                ));
+            }
+            s if script.is_none() => script = Some(s.to_string()),
+            s => {
+                return Err(format!(
+                    "yush frame takes one script, but got a second: \"{s}\"."
+                ));
+            }
+        }
+    }
+    Ok(FrameArgs {
+        script: script.ok_or_else(|| format!("yush frame needs a script file, {HOW}."))?,
+        t: t.ok_or_else(|| format!("yush frame needs a time, {HOW}."))?,
+        out: out.ok_or_else(|| format!("yush frame needs an output file, {HOW}."))?,
+        width,
+        grain,
+    })
+}
+
+fn frame(rest: &[String]) -> Result<(), String> {
+    let a = frame_args(rest)?;
+    let (_, script) = load("frame", std::slice::from_ref(&a.script))?;
+    let scene = yush_scene::Scene::new(yush_timeline::compile(&script));
+    let list = scene.frame(
+        a.t,
+        yush_scene::FrameOptions {
+            text: true,
+            grain: a.grain,
+        },
+    );
+    let height = a.width * 16 / 9;
+    let mut renderer = yush_render::Renderer::new().map_err(|e| e.to_string())?;
+    let pixels = renderer.render(&list, a.width, height);
+    write_png(&a.out, a.width, height, &pixels)?;
+    println!("{}: frame at {:.3} s, {}x{height}.", a.out, a.t, a.width);
+    Ok(())
+}
+
+fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+    let file =
+        std::fs::File::create(path).map_err(|e| format!("{path}: can't create the file: {e}."))?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut w = enc.write_header().map_err(|e| format!("{path}: {e}."))?;
+    w.write_image_data(rgba)
+        .map_err(|e| format!("{path}: {e}."))?;
+    Ok(())
 }

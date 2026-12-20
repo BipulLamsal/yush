@@ -10,7 +10,10 @@ description = "The yush command line: check, timeline, frame, render."
 workspace = true
 
 [dependencies]
+png = "0.18.1"
 serde_json = "1.0.157"
+yush-render = { version = "0.0.1", path = "../yush-render" }
+yush-scene = { version = "0.0.1", path = "../yush-scene" }
 yush-script = { version = "0.0.1", path = "../yush-script" }
 yush-timeline = { version = "0.0.1", path = "../yush-timeline" }
 

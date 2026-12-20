@@ -597,7 +597,7 @@ function start(d){d=d||{};ta.value=typeof d.dsl==='string'?d.dsl:SAMPLE;$('pr').
   fontsReady.then(()=>{compile();T=Math.min(TL.TOT,2.2);draw();readyResolve(true)})}
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
 requestAnimationFrame(tick);
-window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES,set:o=>{Object.assign(OPT,o);draw()}};
+window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()},get TL(){return TL},ready,stories:STORIES,set:o=>{Object.assign(OPT,o);draw()},lights:n=>world(n).wins};
 }
 </script>
 

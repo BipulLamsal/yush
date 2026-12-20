@@ -13,6 +13,16 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-20 — Scene port and renderer: how frames are drawn and checked
+Decision:
+- `yush-scene` ports the prototype's worlds line for line: the same seeded RNG (mulberry32, `hash`, `vnoise`), the same call order, and canvas rules where they matter (arc end-angle adjustment, colour channels truncated by `css()`, `(120+x)|0` truncating toward zero). `Scene::frame(t, opts)` returns a `DrawList` (fills, strokes, clips, one grain op) and holds no per-frame state.
+- `tests/golden/prototype/lights.json` lists every window and bulb per world as the prototype builds them. The Rust worlds must match it to 1e-9, which catches any drift in RNG call order.
+- `yush-render` draws with lyon + wgpu: 4x MSAA, premultiplied alpha blended in sRGB space (Rgba8Unorm, like a 2D canvas), static paths tessellated once and cached. A canvas drop shadow is the fill drawn into a half-resolution mask, blurred with a separable Gaussian (sigma = shadowBlur / 2, the canvas definition), then composited in the shadow colour at the offset, untransformed as canvas does. Clips use the stencil buffer. Grain is a W3C soft-light pass of the 256-px tile in canvas pixels.
+- The render golden test compares every `scene` golden (45 frames) and the grain golden. Per frame: SSIM on luma >= 0.98, and at most 1.5% of pixels off by more than 8 levels. Across all frames: on average at most 2.5% of pixels off by more than 4. Clean renders reach SSIM 0.9966 at worst, with 0.9% and 1.6% on the two pixel limits, on an Intel iGPU (GL) and on llvmpipe alike.
+- CI installs Mesa lavapipe (`mesa-vulkan-drivers`) and runs the render tests with `WGPU_BACKEND=vulkan`. The 50 ms budget is checked only with `YUSH_PERF=1` because software rasterizers take about 0.8 s per frame. On an Intel Iris Xe a full 1080x1920 frame, with scene, render and readback, takes about 20 ms.
+Why: SSIM alone missed a shadow drawn 12 px off (0.9967 fell only to 0.9922). With the pixel-share limits that mutation fails on both counts, while clean renders pass with margin.
+Consequences / follow-ups: the count layer keeps its place in each world's layer order but draws nothing until text rendering lands. Window light switch times come from `Scene::lights()` for audio clicks.
+
 ## 2026-12-20 — Vector renderer: lyon + our own wgpu pipeline (not vello)
 Decision: tessellate paths with `lyon` and draw them with a small wgpu pipeline (MSAA 4× by default), plus our own passes for paper shadows (Gaussian blur), clipping (stencil) and the grain blend.
 Spike (`spikes/renderer/`, same scene of sky gradient, radial glow and 10 paths, 1080×1920, Intel Iris Xe on the wgpu GL backend because no Vulkan driver is installed):

@@ -21,7 +21,7 @@ const OUT = join(ROOT, 'tests', 'golden', 'prototype');
 const W = 1080, H = 1920;
 // Frames per script: t = 0 plus 8 evenly spaced times up to the end.
 const SAMPLES = 8;
-// One frame with the paper grain on, to check the grain overlay.
+// One frame with the paper grain on (and text off), to check the grain overlay.
 const GRAIN_FRAME = { script: 'hackathon', t: 9 };
 const VERIFY = process.argv.includes('--verify');
 
@@ -90,7 +90,7 @@ async function captureScript(page, name, src) {
   if (name === GRAIN_FRAME.script) {
     const t = GRAIN_FRAME.t;
     const dataUrl = await page.evaluate(t => {
-      window.__yush.set({ text: true, grain: true });
+      window.__yush.set({ text: false, grain: true });
       window.__yush.seek(t);
       const half = document.createElement('canvas');
         half.width = 540; half.height = 960;
@@ -116,8 +116,10 @@ async function main() {
   if (!scripts.length) throw new Error(`no .yush files in ${SCRIPTS}`);
 
   const results = [];
+  let lights;
   try {
     const { page } = await openPrototype(browser);
+    lights = await page.evaluate(() => Object.fromEntries(['valley', 'city', 'lake', 'studio'].map(n => [n, window.__yush.lights(n)])));
     for (const f of scripts) {
       const name = basename(f, '.yush');
       results.push(await captureScript(page, name, await readFile(join(SCRIPTS, f), 'utf8')));
@@ -142,6 +144,8 @@ async function main() {
     })),
   };
   const files = new Map([['manifest.json', JSON.stringify(manifest, null, 2) + '\n']]);
+  // Every world's lights (windows, bulbs), to check that Rust geometry and its seeded randomness match.
+  files.set('lights.json', JSON.stringify(lights, null, 1) + '\n');
   for (const r of results) {
     files.set(`${r.name}/timeline.json`, r.timeline + '\n');
     for (const f of r.frames) {
