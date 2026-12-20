@@ -52,7 +52,10 @@ impl Path {
         self
     }
 
-    fn cubic_to(&mut self, c1: Pt, c2: Pt, p: Pt) {
+    pub fn cubic_to(&mut self, c1: Pt, c2: Pt, p: Pt) {
+        if self.cur.is_none() {
+            self.move_to(c1[0], c1[1]);
+        }
         self.cmds.push(Cmd::CubicTo(c1, c2, p));
         self.cur = Some(p);
     }

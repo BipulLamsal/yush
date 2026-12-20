@@ -23,8 +23,8 @@ pub struct Ctx<'a> {
     /// Camera sideways drift.
     pub cam_x: f64,
     pub st: &'a State<'a>,
-    /// Whether text layers (the count) are drawn.
-    pub text: bool,
+    /// Text to draw in the count layer; `None` when text is off.
+    pub texts: Option<&'a crate::text::Texts>,
 }
 
 impl Ctx<'_> {
@@ -32,10 +32,14 @@ impl Ctx<'_> {
         g.layer(f, self.z, self.cam_x, body);
     }
 
-    /// The count layer: text arrives with the typography work; until then
-    /// it keeps its place in the layer order.
-    pub fn count_layer(&self, _g: &mut Painter, _f: f64) {
-        let _ = self.text;
+    /// The count layer: numbers sit inside the world, between its layers.
+    pub fn count_layer(&self, g: &mut Painter, f: f64) {
+        let Some(texts) = self.texts else { return };
+        self.layer(g, f, |g| {
+            for e in &texts.counts {
+                crate::text::draw_count(g, texts, e, self.t, self.p);
+            }
+        });
     }
 }
 

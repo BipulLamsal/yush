@@ -10,6 +10,7 @@ pub mod draw;
 pub mod path;
 mod rng;
 mod sky;
+pub mod text;
 mod worlds;
 
 pub use draw::{Affine, Clip, DrawList, FillRule, Op, Painter, Shadow};
@@ -159,16 +160,23 @@ impl State<'_> {
 pub struct Scene {
     tl: Timeline,
     world: worlds::Built,
+    texts: text::Texts,
 }
 
 impl Scene {
     pub fn new(tl: Timeline) -> Self {
         let world = worlds::build(tl.world);
-        Scene { tl, world }
+        let texts = text::Texts::new(&tl);
+        Scene { tl, world, texts }
     }
 
     pub fn timeline(&self) -> &Timeline {
         &self.tl
+    }
+
+    /// Laid-out text blocks (sizes, line breaks, word positions).
+    pub fn texts(&self) -> &text::Texts {
+        &self.texts
     }
 
     pub fn world(&self) -> World {
@@ -193,9 +201,14 @@ impl Scene {
             z,
             cam_x,
             st: &st,
-            text: opts.text,
+            texts: opts.text.then_some(&self.texts),
         };
         self.world.draw(&mut painter, &ctx);
+        if opts.text {
+            for b in self.texts.front_blocks(&self.tl) {
+                text::draw_block(&mut painter, b, t, &p);
+            }
+        }
         painter.shadow(0);
         if opts.grain {
             painter.grain(0.55);

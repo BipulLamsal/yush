@@ -10,6 +10,7 @@ description = "World packs, colour roles, palettes, layout and time-dependent sc
 workspace = true
 
 [dependencies]
+rustybuzz = "0.20.1"
 yush-timeline = { version = "0.0.1", path = "../yush-timeline" }
 
 [dev-dependencies]

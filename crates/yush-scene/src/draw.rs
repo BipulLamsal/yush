@@ -100,6 +100,9 @@ struct State {
     xf: Affine,
     alpha: f64,
     shadow: u8,
+    /// A shadow set with `shadow_custom` (colour, alpha, blur, offset y);
+    /// replaces the level until `shadow` is called again.
+    custom: Option<(Rgb, f64, f32, f32)>,
     clip: Option<usize>,
 }
 
@@ -120,6 +123,7 @@ impl Painter {
                 xf: Affine::IDENTITY,
                 alpha: 1.0,
                 shadow: 0,
+                custom: None,
                 clip: None,
             },
             stack: Vec::new(),
@@ -155,6 +159,12 @@ impl Painter {
     /// The prototype's `shadow(level)`: 0 none, 1 small, 2 large.
     pub fn shadow(&mut self, level: u8) {
         self.state.shadow = level;
+        self.state.custom = None;
+    }
+
+    /// A canvas shadow with its own colour, blur and downward offset.
+    pub fn shadow_custom(&mut self, rgb: Rgb, alpha: f64, blur: f32, dy: f32) {
+        self.state.custom = Some((rgb, alpha, blur, dy));
     }
 
     pub fn clip(&mut self, path: Path, rule: FillRule) {
@@ -178,6 +188,14 @@ impl Painter {
     }
 
     fn current_shadow(&self) -> Option<Shadow> {
+        if let Some((rgb, alpha, blur, dy)) = self.state.custom {
+            return Some(Shadow {
+                color: self.resolved(css(rgb, alpha)),
+                blur,
+                dx: 0.0,
+                dy,
+            });
+        }
         let (alpha, blur, dy) = match self.state.shadow {
             0 => return None,
             1 => (0.34, 9.0, 3.0),

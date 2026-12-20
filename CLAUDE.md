@@ -12,8 +12,8 @@ Read these before writing code:
 ## Stack
 - Rust (stable), Cargo workspace under `crates/`
 - Rendering: `wgpu` (WebGPU in browser via wasm, native/headless on servers)
-- Vector shapes: decided in Phase 2 spike (`vello` vs `lyon`); record the decision in `docs/DECISIONS.md`
-- Text: `cosmic-text` + `glyphon` unless the Phase 3 spike says otherwise
+- Vector shapes: `lyon` tessellation + our own wgpu pipeline (see `docs/DECISIONS.md`)
+- Text: `rustybuzz` shaping, glyphs drawn as vector paths through the same pipeline (see `docs/DECISIONS.md`)
 - Audio: synthesized SFX + mood drone, mixed offline to WAV for export
 - Video: `ffmpeg` (external binary) to mux frames + audio into MP4
 - Browser editor UI (Phase 6+): TypeScript, engine loaded as wasm

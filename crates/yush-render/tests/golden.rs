@@ -20,6 +20,12 @@ const MIN_SSIM: f64 = 0.98;
 /// average. A shadow offset of 8 -> 20 px gives up to 3.3% and 4.7%.
 const MAX_OFF8: f64 = 0.015;
 const MAX_MEAN_OFF4: f64 = 0.025;
+/// With text, Chromium's glyph anti-aliasing differs from ours by a 1 px
+/// rim around every letter (positions match to 0.001 px; see the scene
+/// crate's layout test). Clean renders: up to 1.84% off by more than 8,
+/// 2.26% off by more than 4 on average.
+const MAX_OFF8_TEXT: f64 = 0.025;
+const MAX_MEAN_OFF4_TEXT: f64 = 0.03;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -107,16 +113,23 @@ fn scene_for(script: &str) -> Scene {
 
 #[test]
 fn scenes_match_prototype_goldens() {
+    compare_goldens("scene", false, MAX_OFF8, MAX_MEAN_OFF4);
+}
+
+#[test]
+fn frames_with_text_match_prototype_goldens() {
+    compare_goldens("full", true, MAX_OFF8_TEXT, MAX_MEAN_OFF4_TEXT);
+}
+
+/// Compares every golden of one variant (`scene` or `full`).
+fn compare_goldens(variant: &str, text: bool, max_off8: f64, max_mean_off4: f64) {
     let mut r = Renderer::new().expect("GPU adapter");
     eprintln!("adapter: {}", r.adapter());
     let gdir = root().join("tests/golden/prototype");
     let manifest: Value =
         serde_json::from_str(&std::fs::read_to_string(gdir.join("manifest.json")).unwrap())
             .unwrap();
-    let opts = FrameOptions {
-        text: false,
-        grain: false,
-    };
+    let opts = FrameOptions { text, grain: false };
     let mut failures = Vec::new();
     let mut worst = (1.0, String::new());
     let (mut off4_sum, mut n) = (0.0, 0);
@@ -124,24 +137,24 @@ fn scenes_match_prototype_goldens() {
         let scene = scene_for(s["script"].as_str().unwrap());
         for f in s["frames"].as_array().unwrap() {
             let t = f["t"].as_f64().unwrap();
-            let (w, h, want) = read_png(&gdir.join(f["scene"].as_str().unwrap()));
+            let (w, h, want) = read_png(&gdir.join(f[variant].as_str().unwrap()));
             let got = r.render(&scene.frame(t, opts), w, h);
             let v = ssim(&luma(&got), &luma(&want), w as usize, h as usize);
             let (off4, off8) = (share_off(&got, &want, 4), share_off(&got, &want, 8));
             off4_sum += off4;
             n += 1;
-            let name = format!("{} t={t}", s["name"].as_str().unwrap());
+            let name = format!("{variant} {} t={t}", s["name"].as_str().unwrap());
             if std::env::var("YUSH_GOLDEN_STATS").is_ok() {
                 eprintln!(
                     "{name}: SSIM {v:.4}, off4 {off4:.4}, off8 {off8:.4}, mean diff {:.3}",
                     mean_abs_diff(&got, &want)
                 );
             }
-            if off8 > MAX_OFF8 {
+            if off8 > max_off8 {
                 failures.push(format!(
                     "{name}: {:.2}% of pixels off by more than 8 (limit {:.1}%)",
                     off8 * 100.0,
-                    MAX_OFF8 * 100.0
+                    max_off8 * 100.0
                 ));
             }
             if v < worst.0 {
@@ -157,11 +170,11 @@ fn scenes_match_prototype_goldens() {
         "worst SSIM {:.4} at {}; mean off4 {mean_off4:.4}",
         worst.0, worst.1
     );
-    if mean_off4 > MAX_MEAN_OFF4 {
+    if mean_off4 > max_mean_off4 {
         failures.push(format!(
             "on average {:.2}% of pixels off by more than 4 (limit {:.1}%)",
             mean_off4 * 100.0,
-            MAX_MEAN_OFF4 * 100.0
+            max_mean_off4 * 100.0
         ));
     }
     assert!(

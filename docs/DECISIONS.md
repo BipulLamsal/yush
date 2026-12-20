@@ -13,6 +13,16 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-21 — Text: rustybuzz shaping, glyphs drawn as vector paths
+Decision:
+- Words are shaped with `rustybuzz` (a HarfBuzz port) from the bundled Anek instances, compiled into `yush-scene`. Glyph outlines become ordinary scene paths, cached once per glyph, and are filled through the same pipeline as the worlds. Stretching, the paper back layer, drop shadows and line clips need nothing text-specific in the renderer.
+- Widths copy Chromium's canvas exactly. Kerning is on, as canvas does by default. Font sizes are truncated to 1/64 px, FreeType's 26.6 fixed point: a 193.2 px line measures and draws at 193.1875. Each word width is rounded to f32, the type `measureText` returns. With these three, every word in the five stories lands at the prototype's size, line and position to 0.001 px (`crates/yush-scene/tests/text_layout.rs`, against `layText` output saved in each golden `timeline.json`).
+- Layout, reveal and odometer motion are ports of `layText`, `drawText` and `drawCount`. Text layout happens in `yush-scene` when a story loads, so the timeline stays font-free.
+- Render goldens now include the `full` variant (with text). Chromium anti-aliases glyph edges a little differently, a 1 px rim around each letter, so text frames get looser pixel-share limits: 2.5% of pixels off by more than 8 per frame, 3% off by more than 4 on average. Clean renders measure 1.84% and 2.26%. A back layer moved 4 px fails the test.
+Why: `cosmic-text` + `glyphon` rasterise glyphs into a texture atlas. That fights the per-word horizontal stretch, the canvas-style shadows and the clip masks, and it can't match the prototype's line breaks without the same measuring rules. Vector glyphs keep one drawing path and stay exact at any size.
+Alternatives considered: cosmic-text + glyphon (atlas, layout engine we would have to override); signed-distance-field text (soft corners at the 560 px count size).
+Consequences / follow-ups: non-Latin scripts need fonts with those glyphs (Anek has Latin only). Shaping is per word, so ligatures across words don't apply, as on canvas.
+
 ## 2026-12-20 — Scene port and renderer: how frames are drawn and checked
 Decision:
 - `yush-scene` ports the prototype's worlds line for line: the same seeded RNG (mulberry32, `hash`, `vnoise`), the same call order, and canvas rules where they matter (arc end-angle adjustment, colour channels truncated by `css()`, `(120+x)|0` truncating toward zero). `Scene::frame(t, opts)` returns a `DrawList` (fills, strokes, clips, one grain op) and holds no per-frame state.
@@ -21,7 +31,7 @@ Decision:
 - The render golden test compares every `scene` golden (45 frames) and the grain golden. Per frame: SSIM on luma >= 0.98, and at most 1.5% of pixels off by more than 8 levels. Across all frames: on average at most 2.5% of pixels off by more than 4. Clean renders reach SSIM 0.9966 at worst, with 0.9% and 1.6% on the two pixel limits, on an Intel iGPU (GL) and on llvmpipe alike.
 - CI installs Mesa lavapipe (`mesa-vulkan-drivers`) and runs the render tests with `WGPU_BACKEND=vulkan`. The 50 ms budget is checked only with `YUSH_PERF=1` because software rasterizers take about 0.8 s per frame. On an Intel Iris Xe a full 1080x1920 frame, with scene, render and readback, takes about 20 ms.
 Why: SSIM alone missed a shadow drawn 12 px off (0.9967 fell only to 0.9922). With the pixel-share limits that mutation fails on both counts, while clean renders pass with margin.
-Consequences / follow-ups: the count layer keeps its place in each world's layer order but draws nothing until text rendering lands. Window light switch times come from `Scene::lights()` for audio clicks.
+Consequences / follow-ups: window light switch times come from `Scene::lights()` for audio clicks.
 
 ## 2026-12-20 — Vector renderer: lyon + our own wgpu pipeline (not vello)
 Decision: tessellate paths with `lyon` and draw them with a small wgpu pipeline (MSAA 4× by default), plus our own passes for paper shadows (Gaussian blur), clipping (stencil) and the grain blend.
