@@ -108,3 +108,4 @@ Why: editability, tiny AI output, and research showing unfamiliar programming-li
 ## Open questions
 - Spec vs prototype: the prototype accepts `wait` with no number (defaults to 1) and reports problems as warnings. The spec says these are errors. The Rust parser follows the spec. Timeline goldens are only generated from valid scripts, so they are unaffected.
 - Aspect ratios beyond 9:16: layout rules per pack?
+- Sun left up at night: `sun rise` followed later by `mood night` with no `sun set` draws the sun next to the moon (seen in the benchmark pilot, p12). The script is valid, so the engine should resolve it, for example by setting the sun automatically when the mood turns night. That changes the prototype and goldens, so it needs a deliberate change to both.

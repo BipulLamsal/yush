@@ -1,0 +1,7 @@
+stamp,prompt,kind,arm,run,model,exit,error,wall_s,api_s,turns,tool_calls,input,cache_write,cache_read,output,thinking,cost_usd,checks,check_fails,renders,render_fails,repairs,mp4,duration_s,audio,size,valid,skills_loaded,tools_loaded,mcp_servers
+2026-12-21T01-47-39,p01,event teaser,yush,1,sonnet,0,,25.8,5.1,4,2,6,10078,60554,561,44,0.0520,1,0,1,0,0,yes,21.27,yes,1080x1920,yes,21,29,0
+2026-12-21T01-47-39,p01,event teaser,remotion,1,sonnet,0,,9263.7,37.0,7,6,10,25790,105989,4547,356,0.1592,0,0,1,0,0,yes,20.01,yes,1080x1920,yes,34,29,0
+2026-12-21T01-47-39,p05,did you know,yush,1,sonnet,0,,24.7,6.6,4,2,6,7976,62572,545,34,0.0436,1,0,1,0,0,yes,20.70,yes,1080x1920,yes,21,29,0
+2026-12-21T01-47-39,p05,did you know,remotion,1,sonnet,0,,76.9,23.4,7,5,8,16090,94203,3518,170,0.1090,0,0,1,0,0,yes,20.01,yes,1080x1920,yes,34,29,0
+2026-12-21T01-47-39,p12,product launch,yush,1,sonnet,0,,24.0,5.0,4,2,6,7887,62586,536,0,0.0432,1,0,1,0,0,yes,21.87,yes,1080x1920,yes,21,29,0
+2026-12-21T01-47-39,p12,product launch,remotion,1,sonnet,0,,91.9,33.3,6,4,8,18135,94693,5193,302,0.1340,0,0,1,0,0,yes,20.01,yes,1080x1920,yes,34,29,0
