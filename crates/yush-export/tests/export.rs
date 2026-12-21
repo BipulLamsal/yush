@@ -51,7 +51,7 @@ fn story_exports_with_sound_in_sync() {
     assert!(lines[1].starts_with("aac|"), "{streams}");
 
     // Decode the sound and find the first click: a burst of high
-    // frequencies (the drone is low-passed at 700 Hz).
+    // frequencies.
     let pcm = Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
         .arg(&out)

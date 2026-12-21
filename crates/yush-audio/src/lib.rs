@@ -1,32 +1,20 @@
-//! Sound for a story: each cue's sound effect and the mood drone, synthesized
-//! and mixed offline to 48 kHz. A port of the prototype's Web Audio graphs:
+//! Sound for a story: each cue's sound effect, synthesized and mixed offline
+//! to 48 kHz. A port of the prototype's Web Audio graphs:
 //! oscillators and looped noise through biquad filters into gain envelopes,
-//! with Web Audio's own parameter automation (exponential ramps, set-target
-//! curves) and filter formulas, so the mix sounds like the browser's.
+//! with Web Audio's own parameter automation (exponential ramps) and filter
+//! formulas, so the mix sounds like the browser's.
 //!
 //! Randomness (the noise buffer, the buzz pattern) is seeded: the same cues
 //! always give the same samples.
 
 use std::f64::consts::TAU;
 use std::io::{self, Write};
-use yush_timeline::yush_script::Mood;
 use yush_timeline::{Cue, CueKind};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 const SR: f64 = SAMPLE_RATE as f64;
 /// The prototype's master gain.
 const MASTER: f64 = 0.85;
-
-/// Drone chord per mood (Hz), from `SCRIPT_SPEC.md`.
-pub fn chord(m: Mood) -> [f64; 3] {
-    match m {
-        Mood::Night => [110.0, 164.8, 220.0],
-        Mood::Dawn => [123.5, 185.0, 246.9],
-        Mood::Dusk => [98.0, 146.8, 196.0],
-        Mood::Day => [130.8, 196.0, 261.6],
-        Mood::Sunset => [116.5, 174.6, 233.1],
-    }
-}
 
 /// A small seeded generator (xorshift64*), for noise and the buzz pattern.
 struct Rng(u64);
@@ -48,7 +36,6 @@ impl Rng {
 enum Ev {
     Set(f64, f64),
     Ramp(f64, f64),
-    Target(f64, f64, f64),
 }
 
 /// An AudioParam: a default value plus automation events in time order.
@@ -73,10 +60,6 @@ impl Param {
         self.events.push(Ev::Ramp(t, v));
         self
     }
-    fn target(mut self, t: f64, v: f64, tau: f64) -> Self {
-        self.events.push(Ev::Target(t, v, tau));
-        self
-    }
     fn automated(&self) -> bool {
         !self.events.is_empty()
     }
@@ -85,39 +68,26 @@ impl Param {
     fn at(&self, t: f64) -> f64 {
         let mut v = self.default;
         let mut anchor = f64::NEG_INFINITY;
-        let mut target: Option<(f64, f64)> = None;
-        let cur = |v: f64, anchor: f64, target: Option<(f64, f64)>, x: f64| match target {
-            Some((goal, tau)) => goal + (v - goal) * (-(x - anchor) / tau).exp(),
-            None => v,
-        };
         for &ev in &self.events {
             match ev {
                 Ev::Set(te, ve) => {
                     if t < te {
-                        return cur(v, anchor, target, t);
+                        return v;
                     }
-                    (v, anchor, target) = (ve, te, None);
+                    (v, anchor) = (ve, te);
                 }
                 Ev::Ramp(te, ve) => {
                     if t < te {
                         if anchor.is_finite() && te > anchor && v > 0.0 && ve > 0.0 {
                             return v * (ve / v).powf((t - anchor) / (te - anchor));
                         }
-                        return cur(v, anchor, target, t);
+                        return v;
                     }
-                    (v, anchor, target) = (ve, te, None);
-                }
-                Ev::Target(te, goal, tau) => {
-                    if t < te {
-                        return cur(v, anchor, target, t);
-                    }
-                    v = cur(v, anchor, target, te);
-                    anchor = te;
-                    target = Some((goal, tau));
+                    (v, anchor) = (ve, te);
                 }
             }
         }
-        cur(v, anchor, target, t)
+        v
     }
 }
 
@@ -356,40 +326,6 @@ impl Synth {
                     self.osc(Sine, 660.0 * p * m, 0.0, 1.8, a, t + i as f64 * 0.05);
                 }
             }
-            // Chord changes are part of the drone voices.
-            CueKind::Drone => {}
-        }
-    }
-
-    /// The mood drone: a triangle and two sines on the chord, through a
-    /// 700 Hz low pass. Fades in from the start; glides to each new chord
-    /// (time constant 0.6 s); fades out over the last half second.
-    fn drone(&mut self, start: Mood, cues: &[Cue], duration: f64) {
-        let gain =
-            Param::new(0.0)
-                .target(0.0, 0.045, 0.4)
-                .target((duration - 0.5).max(0.0), 0.0, 0.15);
-        let changes: Vec<(f64, [f64; 3])> = cues
-            .iter()
-            .filter(|c| c.kind == CueKind::Drone)
-            .filter_map(|c| c.mood.map(|m| (c.t, chord(m))))
-            .collect();
-        for (i, f0) in chord(start).into_iter().enumerate() {
-            let mut freq = Param::new(f0);
-            for &(t, f) in &changes {
-                freq = freq.target(t, f[i], 0.6);
-            }
-            self.voices.push(Voice {
-                src: Source::Osc {
-                    wave: if i == 0 { Wave::Triangle } else { Wave::Sine },
-                    freq,
-                    phase: 0.0,
-                },
-                filter: Some(Filter::new(FilterKind::Lowpass, Param::new(700.0), 1.0)),
-                gain: gain.clone(),
-                start: 0.0,
-                stop: f64::INFINITY,
-            });
         }
     }
 }
@@ -436,12 +372,11 @@ fn render_voice(v: &mut Voice, noise: &[f64], out: &mut [f64]) {
     }
 }
 
-/// Mixes every cue and the drone into mono samples at 48 kHz, `duration`
+/// Mixes every cue into mono samples at 48 kHz, `duration`
 /// seconds long. Pass the scene's cue list (it includes the window clicks).
-pub fn mix(cues: &[Cue], start_mood: Mood, duration: f64) -> Vec<f32> {
+pub fn mix(cues: &[Cue], duration: f64) -> Vec<f32> {
     let len = (duration * SR).ceil() as usize;
     let mut synth = Synth { voices: Vec::new() };
-    synth.drone(start_mood, cues, duration);
     for (i, c) in cues.iter().enumerate() {
         synth.cue(c, i);
     }
@@ -516,15 +451,6 @@ mod tests {
     }
 
     #[test]
-    fn set_target_approaches_its_goal() {
-        let p = Param::new(0.0).target(0.0, 1.0, 0.5);
-        assert!((p.at(0.5) - (1.0 - (-1.0f64).exp())).abs() < 1e-12);
-        let q = Param::new(100.0).target(1.0, 200.0, 0.6);
-        assert_eq!(q.at(0.9), 100.0);
-        assert!((q.at(1.6) - (200.0 - 100.0 * (-1.0f64).exp())).abs() < 1e-9);
-    }
-
-    #[test]
     fn sounds_start_on_their_cue_sample() {
         for kind in [
             CueKind::Pop,
@@ -561,9 +487,9 @@ mod tests {
             cue(1.0, CueKind::Buzz, Some(1.2)),
             cue(2.0, CueKind::Thump, None),
         ];
-        let a = mix(&cues, Mood::Night, 3.0);
+        let a = mix(&cues, 3.0);
         assert_eq!(a.len(), 3 * SAMPLE_RATE as usize);
-        assert_eq!(a, mix(&cues, Mood::Night, 3.0));
+        assert_eq!(a, mix(&cues, 3.0));
         let peak = a.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!(peak > 0.1 && peak <= 1.0, "peak {peak}");
     }

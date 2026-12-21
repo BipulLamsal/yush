@@ -26,7 +26,7 @@ Audio cues → yush-audio (offline mix to WAV, or live in browser)
 | `yush-timeline` | Turns AST into timed events, text blocks and audio cues using the timing rules in `SCRIPT_SPEC.md` | script |
 | `yush-scene` | World packs, colour roles and palettes, layout (text slots, number slot), procedural generators, state functions (`palette_at`, `sun_at`, `window_light_at`…) | timeline |
 | `yush-render` | Draw list → GPU. Vector fill, gradients, text, blur pass. Offscreen/headless and surface targets | scene, wgpu |
-| `yush-audio` | SFX synthesis (pop, whoosh, tick, thump, click, buzz, chime, swell) + mood drone; offline mix to WAV | timeline |
+| `yush-audio` | SFX synthesis (pop, whoosh, tick, thump, click, buzz, chime, swell); offline mix to WAV | timeline |
 | `yush-export` | Frame loop, PNG/MP4 output via ffmpeg | render, audio |
 | `yush-cli` | `check`, `timeline`, `frame`, `render` commands | all |
 | `yush-wasm` (Phase 6) | Browser bindings: load script, render at t, play/scrub, audio via Web Audio | render, audio |

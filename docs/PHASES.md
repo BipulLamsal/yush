@@ -51,7 +51,7 @@ Work one phase at a time. Each phase ends with its acceptance checks passing and
 
 ## Phase 4 — Audio + MP4 export (2–3 days)
 **Goal:** `yush render story.yush -o out.mp4` produces the full scored video.
-- `yush-audio`: synthesize each SFX type and the mood drone (port the Web Audio graphs from the prototype), mix cues offline to 48 kHz WAV.
+- `yush-audio`: synthesize each SFX type (port the Web Audio graphs from the prototype), mix cues offline to 48 kHz WAV.
 - `yush-export`: render frames at 30 and 60 fps, pipe to ffmpeg with the WAV, H.264 + AAC.
 
 **Done when:** the sample script renders to an 18 s MP4 with sound in sync (a click lands within one frame of its window lighting), and rendering is faster than real time on a laptop.

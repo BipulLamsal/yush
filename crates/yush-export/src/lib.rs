@@ -107,7 +107,7 @@ pub fn export_mp4(
     let (w, h) = (opts.width, opts.height());
 
     // Sound first: it is quick, and ffmpeg reads it as a second input.
-    let samples = yush_audio::mix(&scene.cues(), tl.start_mood, video_len);
+    let samples = yush_audio::mix(&scene.cues(), video_len);
     let wav = TempFile(std::env::temp_dir().join(format!(
         "yush-{}-{}.wav",
         std::process::id(),

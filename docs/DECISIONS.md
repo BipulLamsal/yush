@@ -13,6 +13,12 @@ Consequences / follow-ups: …
 
 ---
 
+## 2026-12-21 — No background drone
+Decision: the mood drone is removed everywhere: the prototype, the timeline (no `drone` cues; cues no longer carry a mood) and `yush-audio`. A video's sound is only the event cues (whoosh, pop, tick, thump, swell, click, thunk, buzz, chime). Set-target automation, used only by the drone, is gone from the mixer. Prototype audio and timeline goldens and the Rust timeline goldens were regenerated; frames are unchanged.
+Why: the product owner found the constant drone unpleasant and doesn't want background sound in videos.
+Test change: with nothing under it, the flicker buzz's random silent gaps (different on each side) and quiet decay tails show as larger level differences, so the 90th-percentile limit in the envelope test rises from 1.6 dB to 2.5 dB. Clean mixes now measure correlation 0.976-0.9987, median 0.22-0.36 dB, 90th percentile up to 2.2 dB, energy within 0-2.4%.
+Consequences / follow-ups: if videos need music later, it comes back as the reserved `music <style>` command, not as an always-on drone.
+
 ## 2026-12-21 — Audio synthesis and MP4 export
 Decision:
 - `yush-audio` ports the prototype's Web Audio graphs to an offline 48 kHz mixer. It follows Web Audio's definitions where they matter:
@@ -20,7 +26,7 @@ Decision:
   - the Audio EQ Cookbook biquads, with Q in dB for low and high pass;
   - waves defined as sine series, so the triangle and sawtooth start at 0 and rise. Matching this phase lifted envelope correlation from 0.87 to 0.97+.
   Square and sawtooth use PolyBLEP against aliasing. Noise and the flicker buzz are seeded.
-- The drone fades out over the last 0.5 s, and the file ends with a 20 ms fade, so a video never stops mid-tone. The prototype instead stops when playback ends.
+- (Superseded: the drone was removed, see above.) The drone fades out over the last 0.5 s, and the file ends with a 20 ms fade, so a video never stops mid-tone. The prototype instead stops when playback ends.
 - Window clicks need the world's windows, so `Scene::cues()` adds them to the timeline's cues. Its list matches the prototype's cue for cue in all five stories.
 - `tests/golden/prototype/<story>/audio.json` is the prototype's sound rendered offline (`OfflineAudioContext`, `Math.random` seeded, every cue fired at its time), stored as a 10 ms RMS envelope. The Rust mix must reach correlation >= 0.965, a median level difference <= 0.5 dB, a 90th percentile <= 1.6 dB, and an energy ratio of 0.98-1.025. Clean mixes measure 0.970-0.9985, 0.00-0.08 dB, up to 1.2 dB and 0.4-1.3%. Making pops 36% louder fails every story. Capture `--verify` compares envelopes within 1e-5, because Chromium's audio thread can flip the last digit.
 - `yush-export` streams RGBA frames to ffmpeg's stdin from a writer thread, so rendering and encoding overlap. The sound is a temporary WAV input, and the output is H.264 (libx264 `veryfast`, CRF 18, yuv420p tagged BT.709) plus AAC 192k with `+faststart`. A story has round(duration x fps) frames, and the sound is cut to the same length.

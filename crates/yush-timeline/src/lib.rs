@@ -44,13 +44,6 @@ fn display<S: Serializer, T: Display>(v: &T, s: S) -> Result<S::Ok, S::Error> {
     s.collect_str(v)
 }
 
-fn display_opt<S: Serializer, T: Display>(v: &Option<T>, s: S) -> Result<S::Ok, S::Error> {
-    match v {
-        Some(v) => s.collect_str(v),
-        None => s.serialize_none(),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Timeline {
     #[serde(serialize_with = "display")]
@@ -148,7 +141,6 @@ pub struct CameraMove {
 #[serde(rename_all = "lowercase")]
 pub enum CueKind {
     Swell,
-    Drone,
     Whoosh,
     Pop,
     Tick,
@@ -166,22 +158,11 @@ pub struct Cue {
     /// Pitch factor (pop, tick, click, chime, swell) or duration in seconds (buzz).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub param: Option<f64>,
-    /// The chord for a drone change.
-    #[serde(
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "display_opt"
-    )]
-    pub mood: Option<Mood>,
 }
 
 impl Cue {
     pub fn new(t: f64, kind: CueKind, param: Option<f64>) -> Self {
-        Cue {
-            t,
-            kind,
-            param,
-            mood: None,
-        }
+        Cue { t, kind, param }
     }
 }
 
@@ -243,10 +224,6 @@ pub fn compile(script: &Script) -> Timeline {
                     line,
                 });
                 cues.push(Cue::new(t, CueKind::Swell, None));
-                cues.push(Cue {
-                    mood: Some(*m),
-                    ..Cue::new(t, CueKind::Drone, None)
-                });
                 t += MOOD_ADVANCE;
             }
             Command::Say(text) => {
@@ -506,7 +483,6 @@ mod tests {
         let t = tl("mood dusk\nsay \"a b c\"\nsun set");
         assert!(t.cues.windows(2).all(|w| w[0].t <= w[1].t));
         assert_eq!(t.cues[0].kind, CueKind::Swell);
-        assert_eq!(t.cues[1].kind, CueKind::Drone);
-        assert_eq!(t.cues[1].mood, Some(Mood::Dusk));
+        assert_eq!(t.cues[1].kind, CueKind::Whoosh);
     }
 }

@@ -168,12 +168,11 @@ fn matches_the_prototype_within_1ms() {
             let what = format!("{name} cue {i} ({})", c["kind"]);
             assert_eq!(c["kind"], q["k"], "{what}");
             near(&what, c["t"].as_f64().unwrap(), &q["t"]);
-            match (&c["param"], &c["mood"]) {
-                (Value::Null, Value::Null) => {
+            match &c["param"] {
+                Value::Null => {
                     assert!(q["p"].is_null(), "{what}: prototype has p {}", q["p"])
                 }
-                (Value::Null, mood) => assert_eq!(mood, &q["p"], "{what}"),
-                (param, _) => near(&format!("{what} param"), param.as_f64().unwrap(), &q["p"]),
+                param => near(&format!("{what} param"), param.as_f64().unwrap(), &q["p"]),
             }
         }
     }

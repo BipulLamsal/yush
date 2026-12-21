@@ -57,7 +57,7 @@ fn mix_matches_prototype_envelopes() {
         let src = std::fs::read_to_string(root.join(format!("tests/scripts/{name}.yush"))).unwrap();
         let scene = Scene::new(yush_timeline::compile(&yush_script::parse(&src).unwrap()));
         let tl = scene.timeline();
-        let samples = yush_audio::mix(&scene.cues(), tl.start_mood, tl.duration);
+        let samples = yush_audio::mix(&scene.cues(), tl.duration);
         let proto: Value = serde_json::from_str(
             &std::fs::read_to_string(
                 root.join(format!("tests/golden/prototype/{name}/audio.json")),
@@ -72,7 +72,7 @@ fn mix_matches_prototype_envelopes() {
             .map(|v| v.as_f64().unwrap())
             .collect();
         let ours = yush_audio::envelope(&samples, 0.01);
-        // The last 0.6 s differ on purpose: our drone fades out with the video.
+        // The last 0.6 s are left out: our mix ends with a 20 ms fade.
         let keep = want.len().saturating_sub(60);
         let s = compare(&ours[..keep], &want[..keep]);
         if std::env::var("YUSH_AUDIO_DUMP").is_ok_and(|v| v == name) {
@@ -84,16 +84,17 @@ fn mix_matches_prototype_envelopes() {
             "{name}: envelope correlation {:.4}, median level difference {:.2} dB, 90th percentile {:.2} dB, energy ratio {:.3}",
             s.corr, s.median_db, s.p90_db, s.energy_ratio
         );
-        // Clean mixes: correlation 0.970-0.9985 (the flicker buzz is random on
-        // both sides), median 0.00-0.08 dB, 90th percentile up to 1.2 dB,
-        // energy within 0.4-1.3%. Pops 36% louder push energy up 3.4-5.8%.
+        // Clean mixes (no drone): correlation 0.976-0.9987 (the flicker buzz
+        // is random on both sides, and with no drone under it its silent
+        // gaps no longer line up), median 0.22-0.36 dB, 90th percentile up to
+        // 2.2 dB (quiet decay tails), energy within 0-2.4%.
         if s.corr < 0.965
             || s.median_db > 0.5
-            || s.p90_db > 1.6
+            || s.p90_db > 2.5
             || !(0.98..1.025).contains(&s.energy_ratio)
         {
             failures.push(format!(
-                "{name}: correlation {:.4} (want >= 0.965), median {:.2} dB (want <= 0.5), 90th percentile {:.2} dB (want <= 1.6), energy ratio {:.3} (want 0.98-1.025)",
+                "{name}: correlation {:.4} (want >= 0.965), median {:.2} dB (want <= 0.5), 90th percentile {:.2} dB (want <= 2.5), energy ratio {:.3} (want 0.98-1.025)",
                 s.corr, s.median_db, s.p90_db, s.energy_ratio
             ));
         }

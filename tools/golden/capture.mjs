@@ -106,7 +106,7 @@ async function captureScript(page, name, src) {
 }
 
 // The story's sound, rendered offline with the prototype's own Web Audio
-// graphs: every cue fired at its time, the drone running throughout.
+// graphs: every cue fired at its time.
 // Math.random is seeded so the noise is the same on every run. Stored as a
 // 10 ms RMS envelope, which is what the Rust mix is compared against.
 async function captureAudio(page) {

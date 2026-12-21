@@ -42,7 +42,7 @@ For coding agents, [`skills/yush/SKILL.md`](skills/yush/SKILL.md) is the whole m
 | `yush-timeline` | turns it into timed events, text blocks and sound cues |
 | `yush-scene` | the four worlds, mood palettes, kinetic type; a pure function of time |
 | `yush-render` | lyon + wgpu: cut-paper fills, soft shadows, grain |
-| `yush-audio` | synthesized sound effects and mood drone, mixed offline |
+| `yush-audio` | synthesized sound effects, mixed offline |
 | `yush-export` | streams frames and sound through ffmpeg |
 | `yush-cli` | the `yush` command |
 

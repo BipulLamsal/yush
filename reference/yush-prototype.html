@@ -433,7 +433,7 @@ function compile(){
   let t=.5;const moods=[],texts=[],lights=[],suns=[],cams=[],cues=[];
   const cue=(at,k,p)=>cues.push({t:at,k,p});
   for(const c of cmds){
-    if(c.v==='mood'){moods.push({m:c.m,t0:t,len:1.8});cue(t,'swell');cue(t,'drone',c.m);t+=.25}
+    if(c.v==='mood'){moods.push({m:c.m,t0:t,len:1.8});cue(t,'swell');t+=.25}
     else if(c.v==='say'){const words=c.s.split(/\s+/),d=.55+words.length*.13+1.05+c.s.length*.012;texts.push({k:'say',s:c.s,words,t0:t});cue(t,'whoosh');words.forEach((_,i)=>cue(t+i*.13+.04,'pop',1+i*.07));t+=d}
     else if(c.v==='count'){const len=clamp(1.3+Math.abs(c.b-c.a)*.03,1.6,3.2),e={k:'count',a:c.a,b:c.b,label:c.label,t0:t,len};texts.push(e);
       const steps=Math.abs(Math.round(c.b)-Math.round(c.a)),every=Math.max(1,Math.ceil(steps/60));let prev=Math.round(c.a),n=0;
@@ -524,7 +524,7 @@ function draw(){
   ui();
 }
 // ---------- sound ----------
-let AC=null,master=null,NB=null,drone=null,muted=false;
+let AC=null,master=null,NB=null,muted=false;
 function audio(){if(AC)return AC;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.85;master.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){AC=null}return AC}
 function env(g,t,a,peak,dec){g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
@@ -540,15 +540,8 @@ const SFX={
   thunk:()=>{const t=AC.currentTime;osc('sine',90,50,.3,.35,t)},
   buzz:(d)=>{const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();o.type='sawtooth';o.frequency.value=100;f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(0,t);
     for(let i=0;i<28;i++)g.gain.setValueAtTime(Math.random()<.5?.05:0,t+i*d/28);g.gain.setValueAtTime(0,t+d);o.connect(f).connect(g).connect(master);o.start(t);o.stop(t+d+.05)},
-  chime:(p)=>{const t=AC.currentTime;[[1,.1],[1.5,.07],[2,.05],[3,.025]].forEach(([m,a],i)=>osc('sine',660*p*m,0,1.8,a,t+i*.05))},
-  drone:(m)=>setDrone(m)
+  chime:(p)=>{const t=AC.currentTime;[[1,.1],[1.5,.07],[2,.05],[3,.025]].forEach(([m,a],i)=>osc('sine',660*p*m,0,1.8,a,t+i*.05))}
 };
-const CH={night:[110,164.8,220],dawn:[123.5,185,246.9],dusk:[98,146.8,196],day:[130.8,196,261.6],sunset:[116.5,174.6,233.1]};
-function setDrone(m){if(!AC)return;const f=CH[m]||CH.night;if(!drone){const g=AC.createGain(),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=700;g.gain.value=0;lp.connect(g).connect(master);
-  drone={g,os:f.map((fr,i)=>{const o=AC.createOscillator();o.type=i?'sine':'triangle';o.frequency.value=fr;o.connect(lp);o.start();return o})}}
-  drone.os.forEach((o,i)=>o.frequency.setTargetAtTime(f[i],AC.currentTime,.6))}
-function droneOn(on){if(!AC)return;if(!drone)setDrone(TL?TL.start:'night');drone.g.gain.setTargetAtTime(on&&!muted?.045:0,AC.currentTime,.4)}
-
 function fire(a,b){if(!AC||muted||!TL)return;const list=TL.cues.filter(c=>c.t>a&&c.t<=b);list.slice(-8).forEach(c=>{try{SFX[c.k]&&SFX[c.k](c.p)}catch(e){}})}
 
 // ---------- controls ----------
@@ -557,12 +550,12 @@ const SON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="c
 let li='',lm='',lt='';
 function ui(){$('sc').value=TL&&TL.TOT?Math.round(T/TL.TOT*1000):0;const a=playing?PAUSE:PLAY;if(a!==li){$('play').innerHTML=a;li=a}const m=muted?SOFF:SON;if(m!==lm){$('mute').innerHTML=m;lm=m}
   const s=TL?T.toFixed(1)+' / '+TL.TOT.toFixed(1)+' s':'';if(s!==lt){$('time').textContent=s;lt=s}}
-function play(on){if(!TL)return;if(on){audio();if(AC&&AC.state==='suspended')AC.resume();if(T>=TL.TOT-.01)T=0;$('big').hidden=true}playing=on;droneOn(on);if(on&&AC){let m=TL.start;for(const e of TL.moods)if(e.t0<=T)m=e.m;setDrone(m)}draw()}
+function play(on){if(!TL)return;if(on){audio();if(AC&&AC.state==='suspended')AC.resume();if(T>=TL.TOT-.01)T=0;$('big').hidden=true}playing=on;draw()}
 $('play').onclick=()=>play(!playing);
 $('big').onclick=e=>{e.stopPropagation();T=0;play(true)};
 $('stage').onclick=()=>play(!playing);
 $('restart').onclick=()=>{T=0;play(true)};
-$('mute').onclick=()=>{muted=!muted;droneOn(playing);ui()};
+$('mute').onclick=()=>{muted=!muted;ui()};
 $('sc').oninput=e=>{if(!TL)return;T=e.target.value/1000*TL.TOT;if(playing)play(false);draw()};
 document.addEventListener('keydown',e=>{if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;if(e.key===' '||e.key==='k'){e.preventDefault();play(!playing)}});
 let deb=0;ta.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(()=>{compile();T=0;if(AC)play(true);else draw()},450)});
@@ -602,7 +595,7 @@ window.__yush={seek:t=>{T=t;draw()},load:src=>{ta.value=src;compile();T=0;draw()
   // currentTime is set through at(t), so the SFX functions schedule at each cue's time.
   audioOffline:(ctx,real,at)=>{AC=ctx;master=real.createGain();master.gain.value=.85;master.connect(real.destination);
     NB=real.createBuffer(1,real.sampleRate,real.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    drone=null;muted=false;at(0);setDrone(TL.start);droneOn(true);for(const c of TL.cues){at(c.t);SFX[c.k]&&SFX[c.k](c.p)}}};
+    muted=false;for(const c of TL.cues){at(c.t);SFX[c.k]&&SFX[c.k](c.p)}}};
 }
 </script>
 

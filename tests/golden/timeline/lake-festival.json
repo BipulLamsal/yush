@@ -109,11 +109,6 @@
       "kind": "swell"
     },
     {
-      "t": 0.5,
-      "kind": "drone",
-      "mood": "sunset"
-    },
-    {
       "t": 0.75,
       "kind": "whoosh"
     },
@@ -135,11 +130,6 @@
     {
       "t": 3.392,
       "kind": "swell"
-    },
-    {
-      "t": 3.392,
-      "kind": "drone",
-      "mood": "dusk"
     },
     {
       "t": 3.492,
@@ -382,11 +372,6 @@
     {
       "t": 10.314,
       "kind": "swell"
-    },
-    {
-      "t": 10.314,
-      "kind": "drone",
-      "mood": "night"
     },
     {
       "t": 10.564,

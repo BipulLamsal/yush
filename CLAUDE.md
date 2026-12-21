@@ -14,7 +14,7 @@ Read these before writing code:
 - Rendering: `wgpu` (WebGPU in browser via wasm, native/headless on servers)
 - Vector shapes: `lyon` tessellation + our own wgpu pipeline (see `docs/DECISIONS.md`)
 - Text: `rustybuzz` shaping, glyphs drawn as vector paths through the same pipeline (see `docs/DECISIONS.md`)
-- Audio: synthesized SFX + mood drone, mixed offline to WAV for export
+- Audio: synthesized SFX only (no background drone), mixed offline to WAV for export
 - Video: `ffmpeg` (external binary) to mux frames + audio into MP4
 - Browser editor UI (Phase 6+): TypeScript, engine loaded as wasm
 
