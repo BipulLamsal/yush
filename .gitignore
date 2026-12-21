@@ -4,3 +4,7 @@ node_modules/
 !tests/golden/**
 spikes/**/target
 spikes/**/out-*.png
+
+# Benchmark: setup cache and per-run work folders (videos, node_modules)
+bench/.cache/
+bench/runs/
